@@ -1,0 +1,28 @@
+# Python & uv
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+.pytest_cache/
+dist/
+build/
+
+# Node / Vite frontend dependencies (keep built src/yt_downloader/web/dist/)
+frontend/node_modules/
+frontend/.vite/
+
+# Runtime state, cookies, and personal config
+ytdl_config.json
+.ytdl_cookies.txt
+.ytdl_batch_queue.txt
+cookies.txt
+*.part
+*.ytdl
+
+# Local screenshots, logs, and agent runtime hooks
+Screenshot*.png
+*.log
+.github/modernize/
+.DS_Store
+Thumbs.db

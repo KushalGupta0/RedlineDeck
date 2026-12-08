@@ -1,0 +1,28 @@
+[project]
+name = "yt-downloader"
+version = "0.1.0"
+description = "Modular YouTube video downloader powered by yt-dlp, Deno, FFmpeg, and a local Neobrutalism Web UI"
+authors = [
+    { name = "Kushal Gupta", email = "pcc.varshney@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "colorama>=0.4.6",
+    "fastapi>=0.165.2",
+    "python-multipart>=0.0.34",
+    "uvicorn>=0.56.0",
+]
+
+[project.scripts]
+yt-cli = "yt_downloader.cli:main"
+yt-web = "yt_downloader.web.app:main"
+
+[build-system]
+requires = ["uv_build>=0.12.13,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+]

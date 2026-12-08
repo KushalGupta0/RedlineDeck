@@ -1,0 +1,13 @@
+# YouTube Downloader CLI Requirements
+# Install Python dependencies with: pip install -r requirements.txt
+
+# Optional: For colored terminal output (enhances user experience)
+colorama>=0.4.6
+
+# Note: This project invokes the external `yt-dlp` CLI (aligned with yt-dlp 2026.12.06+).
+# Install yt-dlp via standalone binary (e.g., winget install yt-dlp.yt-dlp)
+# or Python package: pip install "yt-dlp[default]"
+#
+# Required/Recommended External Tools on PATH:
+# - deno (JavaScript runtime required by yt-dlp for YouTube EJS challenges)
+# - ffmpeg & ffprobe (required for merging streams, audio extraction, metadata/thumbnail/subtitle embedding, and section cuts)
