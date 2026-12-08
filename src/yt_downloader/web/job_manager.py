@@ -1,6 +1,7 @@
 """Background download job manager with live progress parsing and one-click recovery."""
 
 import asyncio
+import contextlib
 import threading
 import time
 import uuid
@@ -145,10 +146,8 @@ class JobManager:
         with self._lock:
             subs = list(self._subscribers.get(job_id, []))
         for loop, q in subs:
-            try:
+            with contextlib.suppress(RuntimeError):
                 loop.call_soon_threadsafe(q.put_nowait, event)
-            except RuntimeError:
-                pass
 
     def _run_job(self, job_id: str) -> None:
         job = self.get_job(job_id)

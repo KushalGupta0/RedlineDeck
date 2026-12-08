@@ -6,7 +6,7 @@ import threading
 import webbrowser
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import uvicorn
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -139,7 +139,7 @@ def create_app(
         updates = {k: v for k, v in payload.model_dump().items() if v is not None}
         if "default_download_path" in updates:
             updates["default_download_path"] = normalize_path(updates["default_download_path"])
-        if "cookies_file" in updates and updates["cookies_file"]:
+        if updates.get("cookies_file"):
             updates["cookies_file"] = normalize_path(updates["cookies_file"])
         updated = store.update(updates)
         updated["dpapi_risk"] = updated.get(
@@ -148,7 +148,7 @@ def create_app(
         return updated
 
     @app.post("/api/cookies/upload")
-    async def upload_cookies(file: UploadFile = File(...)) -> dict[str, Any]:
+    async def upload_cookies(file: Annotated[UploadFile, File(...)]) -> dict[str, Any]:
         content = await file.read()
         if not content:
             raise HTTPException(status_code=400, detail="Uploaded cookies file is empty.")
@@ -289,7 +289,7 @@ def create_app(
                         yield f"data: {json.dumps(event)}\n\n"
                         if event.get("type") == "done":
                             break
-                    except asyncio.TimeoutError:
+                    except TimeoutError:
                         yield ": keepalive\n\n"
             finally:
                 if queue is not None:
