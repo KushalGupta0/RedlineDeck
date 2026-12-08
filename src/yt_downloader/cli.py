@@ -1,6 +1,7 @@
 """Interactive terminal CLI for yt-downloader."""
 
 import argparse
+import contextlib
 import os
 import subprocess
 import sys
@@ -22,10 +23,8 @@ from yt_downloader.toolchain import ToolchainInfo, detect_toolchain, is_windows_
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
-        try:
+        with contextlib.suppress(Exception):
             _stream.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
 
 try:
     from colorama import Fore, Style, init
@@ -96,7 +95,12 @@ class YouTubeDownloaderCLI:
         print(f"{Fore.YELLOW}⚠ {text}{Style.RESET_ALL}" if COLORS_AVAILABLE else f"⚠ {text}")
 
     def print_info(self, text: str) -> None:
-        print(f"{Fore.BLUE}ℹ {text}{Style.RESET_ALL}" if COLORS_AVAILABLE else f"ℹ {text}")
+        prefix = "\u2139"
+        print(
+            f"{Fore.BLUE}{prefix} {text}{Style.RESET_ALL}"
+            if COLORS_AVAILABLE
+            else f"{prefix} {text}"
+        )
 
     def get_input(self, prompt: str) -> str:
         if COLORS_AVAILABLE:
