@@ -268,9 +268,12 @@ def build_common_args(
         resolved = normalize_path(cookies_file)
         if os.path.isfile(resolved):
             args.extend(["--cookies", resolved])
-    elif auth_mode == "browser" and cookies_browser:
-        if skip_chromium_dpapi_guard or not is_windows_chromium_browser(cookies_browser):
-            args.extend(["--cookies-from-browser", cookies_browser])
+    elif (
+        auth_mode == "browser"
+        and cookies_browser
+        and (skip_chromium_dpapi_guard or not is_windows_chromium_browser(cookies_browser))
+    ):
+        args.extend(["--cookies-from-browser", cookies_browser])
 
     return args
 
@@ -458,7 +461,7 @@ def _build_recommended_presets(
                     "ext": fmt.get("ext", ""),
                     "acodec_label": friendly_acodec(acodec),
                     "abr": float(abr) if abr else 0.0,
-                    "abr_text": f"{int(round(abr))} kbps" if abr else "Auto bitrate",
+                    "abr_text": f"{round(abr)} kbps" if abr else "Auto bitrate",
                     "language": fmt.get("language") or "Default",
                     "size_bytes": size_bytes,
                     "size_exact": size_exact,
@@ -486,7 +489,7 @@ def _build_recommended_presets(
                     "tbr": float(tbr) if tbr else 0.0,
                     "tbr_text": f"{tbr / 1000:.1f} Mbps"
                     if tbr and tbr >= 1000
-                    else (f"{int(round(tbr))} kbps" if tbr else ""),
+                    else (f"{round(tbr)} kbps" if tbr else ""),
                     "size_bytes": size_bytes,
                     "size_exact": size_exact,
                     "size_text": format_bytes(size_bytes, exact=size_exact),

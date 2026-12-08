@@ -128,12 +128,12 @@ def apply_recovery_strategy(
             raise ValueError(f"Cookies file not found: {cookies_file}")
         updated = strip_arg_with_value(updated, ("--cookies-from-browser", "--cookies"))
         updated = strip_flag(updated, ("--no-cookies-from-browser",))
-        return ["--cookies", cookies_file] + updated
+        return ["--cookies", cookies_file, *updated]
 
     if strategy == "firefox":
         updated = strip_arg_with_value(updated, ("--cookies-from-browser", "--cookies"))
         updated = strip_flag(updated, ("--no-cookies-from-browser",))
-        return ["--cookies-from-browser", "firefox"] + updated
+        return ["--cookies-from-browser", "firefox", *updated]
 
     if strategy == "sleep_default_no_tv":
         updated = strip_arg_with_value(
@@ -159,7 +159,8 @@ def apply_recovery_strategy(
             "20",
             "--extractor-args",
             "youtube:player_client=default,-tv",
-        ] + updated
+            *updated,
+        ]
 
     if strategy == "no_subtitles":
         updated = strip_arg_with_value(
@@ -177,14 +178,14 @@ def apply_recovery_strategy(
                 "--embed-subs",
             ),
         )
-        return ["--no-write-subs", "--no-write-auto-subs"] + updated
+        return ["--no-write-subs", "--no-write-auto-subs", *updated]
 
     if strategy == "best_format":
         updated = strip_arg_with_value(updated, ("--format", "-f"))
-        return ["--format", "bv*+ba/b"] + updated
+        return ["--format", "bv*+ba/b", *updated]
 
     if strategy == "remote_ejs":
         updated = strip_arg_with_value(updated, ("--remote-components",))
-        return ["--remote-components", "ejs:github"] + updated
+        return ["--remote-components", "ejs:github", *updated]
 
     raise ValueError(f"Unknown recovery strategy: {strategy}")
