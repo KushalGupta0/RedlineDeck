@@ -5,8 +5,8 @@ __pycache__/
 *.egg-info/
 .venv/
 .pytest_cache/
-dist/
-build/
+/dist/
+/build/
 
 # Node / Vite frontend dependencies (keep built src/yt_downloader/web/dist/)
 frontend/node_modules/
