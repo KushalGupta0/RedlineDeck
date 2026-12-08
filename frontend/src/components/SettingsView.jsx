@@ -1,12 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { CheckCircle2, Save, Upload } from "lucide-react";
 
 export default function SettingsView({ health, settings, onSave, onUploadCookies }) {
-  const [draft, setDraft] = useState(settings || {});
-
-  useEffect(() => {
-    if (settings) setDraft(settings);
-  }, [settings]);
+  const [draft, setDraft] = useState(() => settings || {});
 
   const tc = health?.toolchain || {};
 

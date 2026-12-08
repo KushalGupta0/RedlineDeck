@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import ExtractView from "./components/ExtractView";
 import InspectorView from "./components/InspectorView";
@@ -32,13 +32,13 @@ export default function App() {
     useSponsorblock: false,
   });
 
-  const pushToast = (message, ok = false) => {
+  const pushToast = useCallback((message, ok = false) => {
     const id = `${Date.now()}-${Math.random()}`;
     setToasts((prev) => [...prev, { id, message, ok }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4200);
-  };
+  }, []);
 
   const upsertJob = (incoming) => {
     setJobs((prev) => {
@@ -50,7 +50,7 @@ export default function App() {
     });
   };
 
-  const attachStream = (jobId) => {
+  const attachStream = useCallback((jobId) => {
     if (streamsRef.current.has(jobId)) return;
     const es = new EventSource(`/api/jobs/${jobId}/events`);
     streamsRef.current.set(jobId, es);
@@ -80,10 +80,11 @@ export default function App() {
       es.close();
       streamsRef.current.delete(jobId);
     };
-  };
+  }, [pushToast]);
 
   useEffect(() => {
     let mounted = true;
+    const streams = streamsRef.current;
     Promise.all([api.health(), api.settings(), api.listJobs()])
       .then(([h, s, j]) => {
         if (!mounted) return;
@@ -108,9 +109,9 @@ export default function App() {
 
     return () => {
       mounted = false;
-      streamsRef.current.forEach((es) => es.close());
+      streams.forEach((es) => es.close());
     };
-  }, []);
+  }, [attachStream, pushToast]);
 
   const handleInspect = async () => {
     if (!form.url.trim()) {
@@ -235,6 +236,7 @@ export default function App() {
 
         {view === "inspector" && inspectedMedia && (
           <InspectorView
+            key={inspectedMedia.id || inspectedMedia.webpage_url}
             media={inspectedMedia}
             form={form}
             onBack={() => setView("extract")}
@@ -254,6 +256,7 @@ export default function App() {
 
         {view === "settings" && (
           <SettingsView
+            key={JSON.stringify(settings || {})}
             health={health}
             settings={settings}
             onSave={handleSaveSettings}

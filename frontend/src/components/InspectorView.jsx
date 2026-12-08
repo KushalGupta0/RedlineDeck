@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Film, Headphones, ListVideo, Subtitles } from "lucide-react";
 
 function formatBytesClient(bytes, exact = true) {
@@ -22,16 +22,16 @@ export default function InspectorView({
   onLaunch,
 }) {
   const [tab, setTab] = useState("recommended");
-  const presets = media.recommended_presets || [];
+  const presets = useMemo(() => media.recommended_presets || [], [media.recommended_presets]);
   const videoStreams = media.video_streams || [];
-  const audioStreams = media.audio_streams || [];
+  const audioStreams = useMemo(() => media.audio_streams || [], [media.audio_streams]);
   const manualSubs = media.subtitles_catalog?.manual || [];
   const autoSubs = media.subtitles_catalog?.auto || [];
 
-  const [selectedPresetId, setSelectedPresetId] = useState(presets[0]?.id || "");
-  const [customVideoId, setCustomVideoId] = useState(videoStreams[0]?.format_id || "");
-  const [customAudioId, setCustomAudioId] = useState(audioStreams[0]?.format_id || "");
-  const [audioTarget, setAudioTarget] = useState(form.audioFormat || "mp3");
+  const [selectedPresetId, setSelectedPresetId] = useState(() => presets[0]?.id || "");
+  const [customVideoId, setCustomVideoId] = useState(() => videoStreams[0]?.format_id || "");
+  const [customAudioId, setCustomAudioId] = useState(() => audioStreams[0]?.format_id || "");
+  const [audioTarget, setAudioTarget] = useState(() => form.audioFormat || "mp3");
   const [selectedSubs, setSelectedSubs] = useState(() => {
     const manualEn = manualSubs.find((s) => s.code === "en" || s.code.startsWith("en"));
     return manualEn ? [manualEn.code] : [];
@@ -39,16 +39,6 @@ export default function InspectorView({
   const [selectedPlaylistIdx, setSelectedPlaylistIdx] = useState(() =>
     (media.entries || []).map((e) => e.index)
   );
-
-  useEffect(() => {
-    setSelectedPresetId(presets[0]?.id || "");
-    setCustomVideoId(videoStreams[0]?.format_id || "");
-    setCustomAudioId(audioStreams[0]?.format_id || "");
-    const manualEn = manualSubs.find((s) => s.code === "en" || s.code.startsWith("en"));
-    setSelectedSubs(manualEn ? [manualEn.code] : []);
-    setSelectedPlaylistIdx((media.entries || []).map((e) => e.index));
-    setTab("recommended");
-  }, [media]);
 
   const activePreset = useMemo(
     () => presets.find((p) => p.id === selectedPresetId) || presets[0],
@@ -61,7 +51,7 @@ export default function InspectorView({
   const selectionSummary = useMemo(() => {
     if (tab === "audio") {
       return {
-        mode: media.is_playlist ? "audio" : "audio",
+        mode: "audio",
         label: `Audio Only (${audioTarget.toUpperCase()})`,
         formatCode: null,
         container: audioTarget,
