@@ -41,13 +41,15 @@ def test_web_ui_serves_html_and_health(tmp_path: Path):
 
 
 def test_settings_patch_and_dpapi_risk_flag(tmp_path: Path):
-    with _make_test_client(tmp_path) as client:
-        with patch("yt_downloader.web.app.is_windows_chromium_browser", return_value=True):
-            res = client.patch(
-                "/api/settings", json={"auth_mode": "browser", "cookies_browser": "chrome"}
-            )
-            assert res.status_code == 200
-            assert res.json()["dpapi_risk"] is True
+    with (
+        _make_test_client(tmp_path) as client,
+        patch("yt_downloader.web.app.is_windows_chromium_browser", return_value=True),
+    ):
+        res = client.patch(
+            "/api/settings", json={"auth_mode": "browser", "cookies_browser": "chrome"}
+        )
+        assert res.status_code == 200
+        assert res.json()["dpapi_risk"] is True
 
 
 def test_cookies_upload_activates_cookies_file(tmp_path: Path):
@@ -75,39 +77,41 @@ def test_job_lifecycle_failure_diagnosis_and_retry(tmp_path: Path):
             on_line("[download] 100.0% of 10.00MiB at 5.00MiB/s ETA 00:00")
         return ExecutionResult(returncode=0, output_lines=["done"], issues=[])
 
-    with patch("yt_downloader.web.job_manager.execute_ytdlp", side_effect=fake_execute):
-        with _make_test_client(tmp_path) as client:
-            created = client.post(
-                "/api/jobs",
-                json={
-                    "mode": "single",
-                    "url": "https://www.youtube.com/watch?v=APVCgkqWcQ4",
-                    "output_dir": str(tmp_path / "dl"),
-                },
-            )
-            assert created.status_code == 201
-            job_id = created.json()["job"]["id"]
+    with (
+        patch("yt_downloader.web.job_manager.execute_ytdlp", side_effect=fake_execute),
+        _make_test_client(tmp_path) as client,
+    ):
+        created = client.post(
+            "/api/jobs",
+            json={
+                "mode": "single",
+                "url": "https://www.youtube.com/watch?v=APVCgkqWcQ4",
+                "output_dir": str(tmp_path / "dl"),
+            },
+        )
+        assert created.status_code == 201
+        job_id = created.json()["job"]["id"]
 
-            for _ in range(40):
-                job = client.get(f"/api/jobs/{job_id}").json()["job"]
-                if job["status"] == "failed":
-                    break
-                time.sleep(0.02)
+        for _ in range(40):
+            job = client.get(f"/api/jobs/{job_id}").json()["job"]
+            if job["status"] == "failed":
+                break
+            time.sleep(0.02)
 
-            assert job["status"] == "failed"
-            assert "bot_check" in job["issues"]
+        assert job["status"] == "failed"
+        assert "bot_check" in job["issues"]
 
-            retried = client.post(
-                f"/api/jobs/{job_id}/retry", json={"strategy": "sleep_default_no_tv"}
-            )
-            assert retried.status_code == 201
-            retry_id = retried.json()["job"]["id"]
+        retried = client.post(
+            f"/api/jobs/{job_id}/retry", json={"strategy": "sleep_default_no_tv"}
+        )
+        assert retried.status_code == 201
+        retry_id = retried.json()["job"]["id"]
 
-            for _ in range(40):
-                job2 = client.get(f"/api/jobs/{retry_id}").json()["job"]
-                if job2["status"] == "completed":
-                    break
-                time.sleep(0.02)
+        for _ in range(40):
+            job2 = client.get(f"/api/jobs/{retry_id}").json()["job"]
+            if job2["status"] == "completed":
+                break
+            time.sleep(0.02)
 
-            assert job2["status"] == "completed"
-            assert job2["percent"] == 100.0
+        assert job2["status"] == "completed"
+        assert job2["percent"] == 100.0

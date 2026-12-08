@@ -97,7 +97,7 @@ def test_apply_recovery_strategies(tmp_path: Path):
     assert "--write-auto-subs" not in ns_args
     assert "--embed-subs" not in ns_args
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Cookies file not found"):
         apply_recovery_strategy(base, "cookies_file", cookies_file=str(tmp_path / "missing.txt"))
 
 
