@@ -164,7 +164,9 @@ def test_parse_progress_line():
         "speed": "3.50MiB/s",
         "eta": "00:19",
     }
-    assert parse_progress_line('[Merger] Merging formats into "out.mkv"')["stage"] == "merging"
+    merger = parse_progress_line('[Merger] Merging formats into "out.mkv"')
+    assert merger is not None
+    assert merger["stage"] == "merging"
 
 
 def test_human_friendly_formatting_and_presets():

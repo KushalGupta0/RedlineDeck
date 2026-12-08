@@ -2,6 +2,7 @@
 
 import time
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -92,6 +93,7 @@ def test_job_lifecycle_failure_diagnosis_and_retry(tmp_path: Path):
         assert created.status_code == 201
         job_id = created.json()["job"]["id"]
 
+        job: dict[str, Any] = {}
         for _ in range(40):
             job = client.get(f"/api/jobs/{job_id}").json()["job"]
             if job["status"] == "failed":
@@ -105,6 +107,7 @@ def test_job_lifecycle_failure_diagnosis_and_retry(tmp_path: Path):
         assert retried.status_code == 201
         retry_id = retried.json()["job"]["id"]
 
+        job2: dict[str, Any] = {}
         for _ in range(40):
             job2 = client.get(f"/api/jobs/{retry_id}").json()["job"]
             if job2["status"] == "completed":
