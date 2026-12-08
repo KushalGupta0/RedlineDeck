@@ -2,6 +2,7 @@
 
 import argparse
 import contextlib
+import io
 import os
 import subprocess
 import sys
@@ -22,7 +23,7 @@ from yt_downloader.runner import build_common_args, build_download_args, execute
 from yt_downloader.toolchain import ToolchainInfo, detect_toolchain, is_windows_chromium_browser
 
 for _stream in (sys.stdout, sys.stderr):
-    if hasattr(_stream, "reconfigure"):
+    if isinstance(_stream, io.TextIOWrapper):
         with contextlib.suppress(Exception):
             _stream.reconfigure(encoding="utf-8", errors="replace")
 
