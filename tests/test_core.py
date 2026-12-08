@@ -51,7 +51,9 @@ def test_diagnose_ytdlp_output():
     )
     assert diagnose_ytdlp_output(sample) == ["dpapi", "bot_check", "rate_limit", "js_runtime"]
 
-    sub_err = "ERROR: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests"
+    sub_err = (
+        "ERROR: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests"
+    )
     assert diagnose_ytdlp_output(sub_err) == ["subtitle_rate_limit", "rate_limit"]
 
 
@@ -59,7 +61,13 @@ def test_apply_recovery_strategies(tmp_path: Path):
     cookie = tmp_path / "cookies.txt"
     cookie.write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
 
-    base = ["--cookies-from-browser", "chrome", "--format", "398+251", "https://youtu.be/APVCgkqWcQ4"]
+    base = [
+        "--cookies-from-browser",
+        "chrome",
+        "--format",
+        "398+251",
+        "https://youtu.be/APVCgkqWcQ4",
+    ]
 
     c_args = apply_recovery_strategy(base, "cookies_file", cookies_file=str(cookie))
     assert "--cookies-from-browser" not in c_args
@@ -74,7 +82,14 @@ def test_apply_recovery_strategies(tmp_path: Path):
     assert "398+251" not in f_args
 
     ns_args = apply_recovery_strategy(
-        ["--write-subs", "--write-auto-subs", "--sub-langs", "en", "--embed-subs", "https://youtu.be/APVCgkqWcQ4"],
+        [
+            "--write-subs",
+            "--write-auto-subs",
+            "--sub-langs",
+            "en",
+            "--embed-subs",
+            "https://youtu.be/APVCgkqWcQ4",
+        ],
         "no_subtitles",
     )
     assert "--no-write-subs" in ns_args
@@ -149,7 +164,7 @@ def test_parse_progress_line():
         "speed": "3.50MiB/s",
         "eta": "00:19",
     }
-    assert parse_progress_line("[Merger] Merging formats into \"out.mkv\"")["stage"] == "merging"
+    assert parse_progress_line('[Merger] Merging formats into "out.mkv"')["stage"] == "merging"
 
 
 def test_human_friendly_formatting_and_presets():
@@ -158,10 +173,40 @@ def test_human_friendly_formatting_and_presets():
     assert format_bytes(104857600, exact=False) == "~100.0 MB"
 
     raw_formats = [
-        {"format_id": "251", "ext": "webm", "vcodec": "none", "acodec": "opus", "abr": 128, "filesize": 10_000_000},
-        {"format_id": "140", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 128, "filesize": 9_000_000},
-        {"format_id": "399", "ext": "mp4", "vcodec": "av01.0.08M.08", "acodec": "none", "height": 1080, "fps": 60, "filesize": 90_000_000},
-        {"format_id": "137", "ext": "mp4", "vcodec": "avc1.640028", "acodec": "none", "height": 1080, "fps": 30, "filesize": 110_000_000},
+        {
+            "format_id": "251",
+            "ext": "webm",
+            "vcodec": "none",
+            "acodec": "opus",
+            "abr": 128,
+            "filesize": 10_000_000,
+        },
+        {
+            "format_id": "140",
+            "ext": "m4a",
+            "vcodec": "none",
+            "acodec": "mp4a.40.2",
+            "abr": 128,
+            "filesize": 9_000_000,
+        },
+        {
+            "format_id": "399",
+            "ext": "mp4",
+            "vcodec": "av01.0.08M.08",
+            "acodec": "none",
+            "height": 1080,
+            "fps": 60,
+            "filesize": 90_000_000,
+        },
+        {
+            "format_id": "137",
+            "ext": "mp4",
+            "vcodec": "avc1.640028",
+            "acodec": "none",
+            "height": 1080,
+            "fps": 30,
+            "filesize": 110_000_000,
+        },
     ]
     presets, videos, audios = _build_recommended_presets(raw_formats, duration=600)
     assert len(videos) == 2

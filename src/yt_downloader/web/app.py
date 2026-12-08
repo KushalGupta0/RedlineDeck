@@ -6,7 +6,7 @@ import threading
 import webbrowser
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -38,52 +38,54 @@ class InspectRequest(BaseModel):
 class CreateJobRequest(BaseModel):
     url: str = ""
     mode: str = Field(default="single", pattern="^(single|playlist|audio|section|batch|resume)$")
-    title: Optional[str] = None
-    output_dir: Optional[str] = None
-    video_format: Optional[str] = None
-    audio_format: Optional[str] = None
-    custom_format: Optional[str] = None
-    embed_subtitles: Optional[bool] = None
-    include_auto_subtitles: Optional[bool] = None
-    embed_thumbnails: Optional[bool] = None
-    use_sponsorblock: Optional[bool] = None
-    subtitle_langs: Optional[str] = None
-    section_start: Optional[str] = None
-    section_end: Optional[str] = None
+    title: str | None = None
+    output_dir: str | None = None
+    video_format: str | None = None
+    audio_format: str | None = None
+    custom_format: str | None = None
+    embed_subtitles: bool | None = None
+    include_auto_subtitles: bool | None = None
+    embed_thumbnails: bool | None = None
+    use_sponsorblock: bool | None = None
+    subtitle_langs: str | None = None
+    section_start: str | None = None
+    section_end: str | None = None
     force_keyframes: bool = False
-    playlist_items: Optional[str] = None
-    batch_urls: Optional[List[str]] = None
+    playlist_items: str | None = None
+    batch_urls: list[str] | None = None
 
 
 class RetryJobRequest(BaseModel):
-    strategy: str = Field(pattern="^(cookies_file|firefox|sleep_default_no_tv|no_subtitles|best_format|remote_ejs)$")
-    cookies_file: Optional[str] = None
+    strategy: str = Field(
+        pattern="^(cookies_file|firefox|sleep_default_no_tv|no_subtitles|best_format|remote_ejs)$"
+    )
+    cookies_file: str | None = None
 
 
 class SettingsPatchRequest(BaseModel):
-    default_download_path: Optional[str] = None
-    default_audio_format: Optional[str] = None
-    default_video_format: Optional[str] = None
-    use_sponsorblock: Optional[bool] = None
-    embed_thumbnails: Optional[bool] = None
-    embed_subtitles: Optional[bool] = None
-    include_auto_subtitles: Optional[bool] = None
-    subtitle_langs: Optional[str] = None
-    auth_mode: Optional[str] = Field(default=None, pattern="^(none|cookies_file|browser)$")
-    cookies_file: Optional[str] = None
-    cookies_browser: Optional[str] = None
-    use_rate_limit_protection: Optional[bool] = None
-    sleep_requests: Optional[float] = None
-    playlist_sleep_min: Optional[int] = None
-    playlist_sleep_max: Optional[int] = None
-    youtube_player_client: Optional[str] = None
-    use_remote_ejs: Optional[bool] = None
+    default_download_path: str | None = None
+    default_audio_format: str | None = None
+    default_video_format: str | None = None
+    use_sponsorblock: bool | None = None
+    embed_thumbnails: bool | None = None
+    embed_subtitles: bool | None = None
+    include_auto_subtitles: bool | None = None
+    subtitle_langs: str | None = None
+    auth_mode: str | None = Field(default=None, pattern="^(none|cookies_file|browser)$")
+    cookies_file: str | None = None
+    cookies_browser: str | None = None
+    use_rate_limit_protection: bool | None = None
+    sleep_requests: float | None = None
+    playlist_sleep_min: int | None = None
+    playlist_sleep_max: int | None = None
+    youtube_player_client: str | None = None
+    use_remote_ejs: bool | None = None
 
 
 def create_app(
     *,
-    config_path: Optional[str] = None,
-    toolchain_override: Optional[ToolchainInfo] = None,
+    config_path: str | None = None,
+    toolchain_override: ToolchainInfo | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     store = ConfigStore(config_path)
@@ -112,58 +114,61 @@ def create_app(
         return FileResponse(ui_dir / "index.html")
 
     @app.get("/api/health")
-    async def health() -> Dict[str, Any]:
+    async def health() -> dict[str, Any]:
         cfg = store.data
         browser = cfg.get("cookies_browser", "")
         return {
             "status": "ok",
             "toolchain": toolchain.to_dict(),
-            "dpapi_risk": cfg.get("auth_mode") == "browser" and is_windows_chromium_browser(browser),
+            "dpapi_risk": cfg.get("auth_mode") == "browser"
+            and is_windows_chromium_browser(browser),
             "supported_video_containers": list(VIDEO_CONTAINERS),
             "supported_audio_formats": list(AUDIO_FORMATS),
         }
 
     @app.get("/api/settings")
-    async def get_settings() -> Dict[str, Any]:
+    async def get_settings() -> dict[str, Any]:
         cfg = dict(store.data)
-        cfg["dpapi_risk"] = (
-            cfg.get("auth_mode") == "browser"
-            and is_windows_chromium_browser(cfg.get("cookies_browser", ""))
+        cfg["dpapi_risk"] = cfg.get("auth_mode") == "browser" and is_windows_chromium_browser(
+            cfg.get("cookies_browser", "")
         )
         return cfg
 
     @app.patch("/api/settings")
-    async def patch_settings(payload: SettingsPatchRequest) -> Dict[str, Any]:
+    async def patch_settings(payload: SettingsPatchRequest) -> dict[str, Any]:
         updates = {k: v for k, v in payload.model_dump().items() if v is not None}
         if "default_download_path" in updates:
             updates["default_download_path"] = normalize_path(updates["default_download_path"])
         if "cookies_file" in updates and updates["cookies_file"]:
             updates["cookies_file"] = normalize_path(updates["cookies_file"])
         updated = store.update(updates)
-        updated["dpapi_risk"] = (
-            updated.get("auth_mode") == "browser"
-            and is_windows_chromium_browser(updated.get("cookies_browser", ""))
-        )
+        updated["dpapi_risk"] = updated.get(
+            "auth_mode"
+        ) == "browser" and is_windows_chromium_browser(updated.get("cookies_browser", ""))
         return updated
 
     @app.post("/api/cookies/upload")
-    async def upload_cookies(file: UploadFile = File(...)) -> Dict[str, Any]:
+    async def upload_cookies(file: UploadFile = File(...)) -> dict[str, Any]:
         content = await file.read()
         if not content:
             raise HTTPException(status_code=400, detail="Uploaded cookies file is empty.")
         target = store.path.parent / ".ytdl_cookies.txt"
         target.write_bytes(content)
-        updated = store.update({
-            "auth_mode": "cookies_file",
-            "cookies_file": str(target),
-        })
+        updated = store.update(
+            {
+                "auth_mode": "cookies_file",
+                "cookies_file": str(target),
+            }
+        )
         return {"cookies_file": str(target), "settings": updated}
 
     @app.post("/api/inspect")
-    async def inspect(payload: InspectRequest) -> Dict[str, Any]:
+    async def inspect(payload: InspectRequest) -> dict[str, Any]:
         url = clean_user_input(payload.url)
         if not validate_url(url):
-            raise HTTPException(status_code=400, detail="Please enter a valid YouTube or HTTP(S) URL.")
+            raise HTTPException(
+                status_code=400, detail="Please enter a valid YouTube or HTTP(S) URL."
+            )
         try:
             return await asyncio.to_thread(inspect_media, url, store.data, toolchain)
         except RuntimeError as exc:
@@ -174,18 +179,20 @@ def create_app(
             raise HTTPException(status_code=422, detail=err_data) from exc
 
     @app.get("/api/jobs")
-    async def list_jobs() -> Dict[str, Any]:
+    async def list_jobs() -> dict[str, Any]:
         return {"jobs": jobs.list_jobs()}
 
     @app.post("/api/jobs", status_code=201)
-    async def create_job(payload: CreateJobRequest) -> Dict[str, Any]:
+    async def create_job(payload: CreateJobRequest) -> dict[str, Any]:
         url = clean_user_input(payload.url)
-        batch_file_path: Optional[str] = None
+        batch_file_path: str | None = None
 
         if payload.mode == "batch":
             urls = [clean_user_input(u) for u in (payload.batch_urls or []) if clean_user_input(u)]
             if not urls:
-                raise HTTPException(status_code=400, detail="Provide at least one URL for batch download.")
+                raise HTTPException(
+                    status_code=400, detail="Provide at least one URL for batch download."
+                )
             batch_target = store.path.parent / ".ytdl_batch_queue.txt"
             batch_target.write_text("\n".join(urls) + "\n", encoding="utf-8")
             batch_file_path = str(batch_target)
@@ -197,7 +204,9 @@ def create_app(
 
         output_dir = normalize_path(payload.output_dir or store.data["default_download_path"])
         if not ensure_directory(output_dir):
-            raise HTTPException(status_code=400, detail=f"Cannot create output directory: {output_dir}")
+            raise HTTPException(
+                status_code=400, detail=f"Cannot create output directory: {output_dir}"
+            )
 
         try:
             args = build_download_args(
@@ -233,22 +242,24 @@ def create_app(
         return {"job": job.to_dict()}
 
     @app.get("/api/jobs/{job_id}")
-    async def get_job(job_id: str) -> Dict[str, Any]:
+    async def get_job(job_id: str) -> dict[str, Any]:
         job = jobs.get_job(job_id)
         if not job:
             raise HTTPException(status_code=404, detail="Job not found.")
         return {"job": job.to_dict()}
 
     @app.post("/api/jobs/{job_id}/cancel")
-    async def cancel_job(job_id: str) -> Dict[str, Any]:
+    async def cancel_job(job_id: str) -> dict[str, Any]:
         job = jobs.cancel_job(job_id)
         if not job:
             raise HTTPException(status_code=404, detail="Job not found.")
         return {"job": job.to_dict()}
 
     @app.post("/api/jobs/{job_id}/retry", status_code=201)
-    async def retry_job(job_id: str, payload: RetryJobRequest) -> Dict[str, Any]:
-        cookies_path = normalize_path(payload.cookies_file or store.data.get("cookies_file", "")) or None
+    async def retry_job(job_id: str, payload: RetryJobRequest) -> dict[str, Any]:
+        cookies_path = (
+            normalize_path(payload.cookies_file or store.data.get("cookies_file", "")) or None
+        )
         try:
             new_job = jobs.retry_job(job_id, payload.strategy, cookies_file=cookies_path)
         except KeyError as exc:

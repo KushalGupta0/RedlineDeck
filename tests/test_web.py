@@ -43,7 +43,9 @@ def test_web_ui_serves_html_and_health(tmp_path: Path):
 def test_settings_patch_and_dpapi_risk_flag(tmp_path: Path):
     with _make_test_client(tmp_path) as client:
         with patch("yt_downloader.web.app.is_windows_chromium_browser", return_value=True):
-            res = client.patch("/api/settings", json={"auth_mode": "browser", "cookies_browser": "chrome"})
+            res = client.patch(
+                "/api/settings", json={"auth_mode": "browser", "cookies_browser": "chrome"}
+            )
             assert res.status_code == 200
             assert res.json()["dpapi_risk"] is True
 
@@ -95,7 +97,9 @@ def test_job_lifecycle_failure_diagnosis_and_retry(tmp_path: Path):
             assert job["status"] == "failed"
             assert "bot_check" in job["issues"]
 
-            retried = client.post(f"/api/jobs/{job_id}/retry", json={"strategy": "sleep_default_no_tv"})
+            retried = client.post(
+                f"/api/jobs/{job_id}/retry", json={"strategy": "sleep_default_no_tv"}
+            )
             assert retried.status_code == 201
             retry_id = retried.json()["job"]["id"]
 

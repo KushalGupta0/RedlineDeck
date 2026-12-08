@@ -7,14 +7,15 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Optional
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-def _probe(cmd: list[str]) -> Optional[str]:
+def _probe(cmd: list[str]) -> str | None:
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
+        res = subprocess.run(
+            cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10
+        )
         if res.returncode == 0:
             lines = [line.strip() for line in res.stdout.splitlines() if line.strip()]
             return lines[0] if lines else "detected"
@@ -31,9 +32,17 @@ def print_status() -> bool:
     uv_fallback = Path.home() / ".local" / "bin" / ("uv.exe" if os.name == "nt" else "uv")
 
     checks = [
-        ("uv", shutil.which("uv") or (str(uv_fallback) if uv_fallback.is_file() else None), ["--version"]),
+        (
+            "uv",
+            shutil.which("uv") or (str(uv_fallback) if uv_fallback.is_file() else None),
+            ["--version"],
+        ),
         ("yt-dlp", shutil.which("yt-dlp"), ["--version"]),
-        ("deno", shutil.which("deno") or (str(deno_fallback) if deno_fallback.is_file() else None), ["--version"]),
+        (
+            "deno",
+            shutil.which("deno") or (str(deno_fallback) if deno_fallback.is_file() else None),
+            ["--version"],
+        ),
         ("ffmpeg", shutil.which("ffmpeg"), ["-version"]),
         ("ffprobe", shutil.which("ffprobe"), ["-version"]),
         ("node", shutil.which("node"), ["--version"]),
@@ -77,8 +86,12 @@ def run_os_installer(with_node: bool = False) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check or install RedlineDeck OS dependencies.")
-    parser.add_argument("--install", action="store_true", help="Run the OS-specific installer script")
-    parser.add_argument("--with-node", action="store_true", help="Also install Node.js LTS for frontend builds")
+    parser.add_argument(
+        "--install", action="store_true", help="Run the OS-specific installer script"
+    )
+    parser.add_argument(
+        "--with-node", action="store_true", help="Also install Node.js LTS for frontend builds"
+    )
     args = parser.parse_args()
 
     ok = print_status()

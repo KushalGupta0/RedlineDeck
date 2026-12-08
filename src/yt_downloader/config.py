@@ -4,7 +4,7 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 SUPPORTED_EMBED_SUBS_CONTAINERS = {"mp4", "mkv", "webm"}
 SUPPORTED_EMBED_THUMBNAIL_CONTAINERS = {"mp4", "mkv", "mp3", "m4a", "opus", "flac"}
@@ -12,7 +12,7 @@ VIDEO_CONTAINERS = ("mkv", "mp4", "webm", "avi")
 AUDIO_FORMATS = ("mp3", "opus", "m4a", "flac", "wav")
 
 
-def get_default_config() -> Dict[str, Any]:
+def get_default_config() -> dict[str, Any]:
     """Return a fresh copy of the default configuration dictionary."""
     return {
         "default_download_path": str(Path.home() / "Downloads" / "YouTube"),
@@ -88,7 +88,7 @@ def ensure_directory(path: str) -> bool:
         return False
 
 
-def resolve_config_path(explicit_path: Optional[str] = None) -> Path:
+def resolve_config_path(explicit_path: str | None = None) -> Path:
     """Resolve the persistent JSON config path in the project root."""
     if explicit_path is not None:
         return Path(explicit_path)
@@ -99,11 +99,11 @@ def resolve_config_path(explicit_path: Optional[str] = None) -> Path:
 class ConfigStore:
     """Persistent JSON configuration store."""
 
-    def __init__(self, config_path: Optional[str] = None):
+    def __init__(self, config_path: str | None = None):
         self.path = resolve_config_path(config_path)
-        self.data: Dict[str, Any] = self.load()
+        self.data: dict[str, Any] = self.load()
 
-    def load(self) -> Dict[str, Any]:
+    def load(self) -> dict[str, Any]:
         """Load configuration from disk and merge missing default keys."""
         defaults = get_default_config()
         try:
@@ -124,7 +124,7 @@ class ConfigStore:
         with self.path.open("w", encoding="utf-8") as handle:
             json.dump(self.data, handle, indent=2)
 
-    def update(self, patch: Dict[str, Any]) -> Dict[str, Any]:
+    def update(self, patch: dict[str, Any]) -> dict[str, Any]:
         """Apply partial updates for recognized keys and persist."""
         defaults = get_default_config()
         for key, value in patch.items():

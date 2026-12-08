@@ -6,7 +6,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from yt_downloader.diagnostics import ISSUE_DETAILS, apply_recovery_strategy
 from yt_downloader.runner import execute_ytdlp, parse_progress_line
@@ -22,22 +22,22 @@ class DownloadJob:
     mode: str
     title: str
     output_dir: str
-    args: List[str]
+    args: list[str]
     status: str = "queued"  # queued | running | completed | failed | cancelled
     stage: str = "queued"
     percent: float = 0.0
     speed: str = ""
     eta: str = ""
     total: str = ""
-    logs: List[str] = field(default_factory=list)
-    issues: List[str] = field(default_factory=list)
+    logs: list[str] = field(default_factory=list)
+    issues: list[str] = field(default_factory=list)
     created_at: float = field(default_factory=time.time)
-    finished_at: Optional[float] = None
-    returncode: Optional[int] = None
+    finished_at: float | None = None
+    returncode: int | None = None
     cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
 
-    def to_dict(self, include_logs: bool = True) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {
+    def to_dict(self, include_logs: bool = True) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "id": self.id,
             "url": self.url,
             "mode": self.mode,
@@ -71,10 +71,12 @@ class JobManager:
         self.toolchain = toolchain
         self._executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="ytdl-job")
         self._lock = threading.Lock()
-        self._jobs: Dict[str, DownloadJob] = {}
-        self._subscribers: Dict[str, List[tuple[asyncio.AbstractEventLoop, asyncio.Queue]]] = {}
+        self._jobs: dict[str, DownloadJob] = {}
+        self._subscribers: dict[str, list[tuple[asyncio.AbstractEventLoop, asyncio.Queue]]] = {}
 
-    def create_job(self, *, url: str, mode: str, title: str, output_dir: str, args: List[str]) -> DownloadJob:
+    def create_job(
+        self, *, url: str, mode: str, title: str, output_dir: str, args: list[str]
+    ) -> DownloadJob:
         job_id = uuid.uuid4().hex[:10]
         job = DownloadJob(
             id=job_id,
@@ -90,16 +92,16 @@ class JobManager:
         self._executor.submit(self._run_job, job_id)
         return job
 
-    def list_jobs(self) -> List[Dict[str, Any]]:
+    def list_jobs(self) -> list[dict[str, Any]]:
         with self._lock:
             jobs = sorted(self._jobs.values(), key=lambda j: j.created_at, reverse=True)
             return [job.to_dict(include_logs=False) for job in jobs]
 
-    def get_job(self, job_id: str) -> Optional[DownloadJob]:
+    def get_job(self, job_id: str) -> DownloadJob | None:
         with self._lock:
             return self._jobs.get(job_id)
 
-    def cancel_job(self, job_id: str) -> Optional[DownloadJob]:
+    def cancel_job(self, job_id: str) -> DownloadJob | None:
         with self._lock:
             job = self._jobs.get(job_id)
             if not job:
@@ -112,7 +114,7 @@ class JobManager:
         self._notify(job_id, {"type": "state", "job": job.to_dict()})
         return job
 
-    def retry_job(self, job_id: str, strategy: str, cookies_file: Optional[str] = None) -> DownloadJob:
+    def retry_job(self, job_id: str, strategy: str, cookies_file: str | None = None) -> DownloadJob:
         with self._lock:
             old_job = self._jobs.get(job_id)
             if not old_job:
@@ -122,9 +124,11 @@ class JobManager:
             url = old_job.url
             mode = old_job.mode
             output_dir = old_job.output_dir
-        return self.create_job(url=url, mode=mode, title=new_title, output_dir=output_dir, args=new_args)
+        return self.create_job(
+            url=url, mode=mode, title=new_title, output_dir=output_dir, args=new_args
+        )
 
-    def subscribe(self, job_id: str, loop: asyncio.AbstractEventLoop) -> Optional[asyncio.Queue]:
+    def subscribe(self, job_id: str, loop: asyncio.AbstractEventLoop) -> asyncio.Queue | None:
         with self._lock:
             if job_id not in self._jobs:
                 return None
@@ -137,7 +141,7 @@ class JobManager:
             subs = self._subscribers.get(job_id, [])
             self._subscribers[job_id] = [(lp, queue) for (lp, queue) in subs if queue is not q]
 
-    def _notify(self, job_id: str, event: Dict[str, Any]) -> None:
+    def _notify(self, job_id: str, event: dict[str, Any]) -> None:
         with self._lock:
             subs = list(self._subscribers.get(job_id, []))
         for loop, q in subs:
@@ -177,13 +181,18 @@ class JobManager:
                         job.eta = progress["eta"]
                     if "total" in progress:
                         job.total = progress["total"]
-            self._notify(job_id, {
-                "type": "log",
-                "line": line,
-                "job": job.to_dict(include_logs=False),
-            })
+            self._notify(
+                job_id,
+                {
+                    "type": "log",
+                    "line": line,
+                    "job": job.to_dict(include_logs=False),
+                },
+            )
 
-        result = execute_ytdlp(job.args, self.toolchain, on_line=on_line, cancel_event=job.cancel_event)
+        result = execute_ytdlp(
+            job.args, self.toolchain, on_line=on_line, cancel_event=job.cancel_event
+        )
 
         with self._lock:
             job.returncode = result.returncode

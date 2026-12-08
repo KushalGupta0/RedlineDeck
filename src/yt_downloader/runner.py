@@ -5,10 +5,11 @@ import os
 import re
 import subprocess
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any
 
 from yt_downloader.config import (
     SUPPORTED_EMBED_SUBS_CONTAINERS,
@@ -24,7 +25,7 @@ PROGRESS_RE = re.compile(
     r"(?:\s+at\s+(?P<speed>\S+))?(?:\s+ETA\s+(?P<eta>\S+))?"
 )
 
-LANGUAGE_LABELS: Dict[str, str] = {
+LANGUAGE_LABELS: dict[str, str] = {
     "en": "English",
     "en-US": "English (US)",
     "en-GB": "English (UK)",
@@ -52,8 +53,8 @@ class ExecutionResult:
     """Result of executing a yt-dlp subprocess."""
 
     returncode: int
-    output_lines: List[str] = field(default_factory=list)
-    issues: List[str] = field(default_factory=list)
+    output_lines: list[str] = field(default_factory=list)
+    issues: list[str] = field(default_factory=list)
     cancelled: bool = False
 
     @property
@@ -61,7 +62,7 @@ class ExecutionResult:
         return self.returncode == 0 and not self.cancelled
 
 
-def format_duration(seconds: Optional[float]) -> str:
+def format_duration(seconds: float | None) -> str:
     """Format seconds into a human-friendly string like 1h 24m 10s."""
     if seconds is None:
         return "Live / Unknown"
@@ -73,7 +74,7 @@ def format_duration(seconds: Optional[float]) -> str:
     return f"{m}m {s:02d}s"
 
 
-def format_bytes(num_bytes: Optional[int], *, exact: bool = True) -> str:
+def format_bytes(num_bytes: int | None, *, exact: bool = True) -> str:
     """Format byte count into human-friendly MB / GB text."""
     if not num_bytes or num_bytes <= 0:
         return "Size unknown"
@@ -89,7 +90,7 @@ def format_bytes(num_bytes: Optional[int], *, exact: bool = True) -> str:
     return f"{prefix}{num_bytes} B"
 
 
-def format_views(count: Optional[int]) -> str:
+def format_views(count: int | None) -> str:
     """Format view counts like 1.4M views."""
     if count is None:
         return ""
@@ -102,7 +103,7 @@ def format_views(count: Optional[int]) -> str:
     return f"{count} views"
 
 
-def format_upload_date(raw: Optional[str]) -> str:
+def format_upload_date(raw: str | None) -> str:
     """Format YYYYMMDD into Dec 08, 2026."""
     if not raw or len(raw) != 8:
         return ""
@@ -154,7 +155,7 @@ def quality_tier_label(height: int) -> str:
     return "Data Saver"
 
 
-def _estimate_stream_bytes(fmt: Dict[str, Any], duration: Optional[float]) -> Tuple[Optional[int], bool]:
+def _estimate_stream_bytes(fmt: dict[str, Any], duration: float | None) -> tuple[int | None, bool]:
     if fmt.get("filesize"):
         return (int(fmt["filesize"]), True)
     if fmt.get("filesize_approx"):
@@ -165,7 +166,7 @@ def _estimate_stream_bytes(fmt: Dict[str, Any], duration: Optional[float]) -> Tu
     return (None, False)
 
 
-def parse_progress_line(line: str) -> Optional[Dict[str, Any]]:
+def parse_progress_line(line: str) -> dict[str, Any] | None:
     """Parse yt-dlp download/post-processing stdout lines into structured progress events."""
     match = PROGRESS_RE.match(line.strip())
     if match:
@@ -191,19 +192,19 @@ def parse_progress_line(line: str) -> Optional[Dict[str, Any]]:
 
 
 def build_common_args(
-    config: Dict[str, Any],
+    config: dict[str, Any],
     toolchain: ToolchainInfo,
     *,
     is_playlist_or_batch: bool = False,
     include_sleep: bool = True,
-    auth_override: Optional[Dict[str, str]] = None,
-    player_client_override: Optional[str] = None,
+    auth_override: dict[str, str] | None = None,
+    player_client_override: str | None = None,
     extra_sleep: bool = False,
     force_remote_ejs: bool = False,
     skip_chromium_dpapi_guard: bool = False,
-) -> List[str]:
+) -> list[str]:
     """Build common yt-dlp arguments aligned with installed Deno/FFmpeg/yt-dlp."""
-    args: List[str] = []
+    args: list[str] = []
 
     if toolchain.js_runtime:
         rt_name, rt_path = toolchain.js_runtime
@@ -217,31 +218,47 @@ def build_common_args(
 
     if include_sleep and config.get("use_rate_limit_protection", True):
         sleep_req = 1.5 if extra_sleep else config.get("sleep_requests", 0.75)
-        args.extend([
-            "--sleep-requests", str(sleep_req),
-            "--sleep-subtitles", "5",
-            "--retries", "5",
-            "--fragment-retries", "5",
-            "--extractor-retries", "3",
-            "--retry-sleep", "http:exp=1:20",
-        ])
+        args.extend(
+            [
+                "--sleep-requests",
+                str(sleep_req),
+                "--sleep-subtitles",
+                "5",
+                "--retries",
+                "5",
+                "--fragment-retries",
+                "5",
+                "--extractor-retries",
+                "3",
+                "--retry-sleep",
+                "http:exp=1:20",
+            ]
+        )
         if is_playlist_or_batch or extra_sleep:
             s_min = 10 if extra_sleep else config.get("playlist_sleep_min", 3)
             s_max = 20 if extra_sleep else config.get("playlist_sleep_max", 8)
-            args.extend([
-                "--sleep-interval", str(s_min),
-                "--max-sleep-interval", str(s_max),
-            ])
+            args.extend(
+                [
+                    "--sleep-interval",
+                    str(s_min),
+                    "--max-sleep-interval",
+                    str(s_max),
+                ]
+            )
 
     client_choice = player_client_override or config.get("youtube_player_client", "auto")
     if client_choice and client_choice != "auto":
         args.extend(["--extractor-args", f"youtube:player_client={client_choice}"])
 
-    auth_cfg = auth_override if auth_override is not None else {
-        "mode": config.get("auth_mode", "none"),
-        "cookies_file": config.get("cookies_file", ""),
-        "cookies_browser": config.get("cookies_browser", ""),
-    }
+    auth_cfg = (
+        auth_override
+        if auth_override is not None
+        else {
+            "mode": config.get("auth_mode", "none"),
+            "cookies_file": config.get("cookies_file", ""),
+            "cookies_browser": config.get("cookies_browser", ""),
+        }
+    )
 
     auth_mode = auth_cfg.get("mode", "none")
     cookies_file = auth_cfg.get("cookies_file", "")
@@ -258,7 +275,7 @@ def build_common_args(
     return args
 
 
-def get_video_format_args(container: str, custom_format: Optional[str] = None) -> List[str]:
+def get_video_format_args(container: str, custom_format: str | None = None) -> list[str]:
     """Return modern yt-dlp format selector and merge container arguments."""
     fmt_container = container.lower()
     if custom_format:
@@ -276,12 +293,13 @@ def get_subtitle_args(
     subtitle_langs: str = "en",
     embed: bool = True,
     include_auto: bool = False,
-) -> List[str]:
-    """Return modern yt-dlp subtitle arguments (--write-subs, optional --write-auto-subs, --sub-langs, --embed-subs)."""
+) -> list[str]:
+    """Return modern yt-dlp subtitle arguments (--write-subs, --sub-langs, --embed-subs)."""
     target_container = container.lower()
     args = [
         "--write-subs",
-        "--sub-langs", subtitle_langs or "en",
+        "--sub-langs",
+        subtitle_langs or "en",
     ]
     if include_auto:
         args.append("--write-auto-subs")
@@ -296,32 +314,38 @@ def build_download_args(
     *,
     mode: str,
     url: str,
-    config: Dict[str, Any],
+    config: dict[str, Any],
     toolchain: ToolchainInfo,
-    output_dir: Optional[str] = None,
-    video_format: Optional[str] = None,
-    audio_format: Optional[str] = None,
-    custom_format: Optional[str] = None,
-    embed_subtitles: Optional[bool] = None,
-    include_auto_subtitles: Optional[bool] = None,
-    embed_thumbnails: Optional[bool] = None,
-    use_sponsorblock: Optional[bool] = None,
-    subtitle_langs: Optional[str] = None,
-    section_start: Optional[str] = None,
-    section_end: Optional[str] = None,
+    output_dir: str | None = None,
+    video_format: str | None = None,
+    audio_format: str | None = None,
+    custom_format: str | None = None,
+    embed_subtitles: bool | None = None,
+    include_auto_subtitles: bool | None = None,
+    embed_thumbnails: bool | None = None,
+    use_sponsorblock: bool | None = None,
+    subtitle_langs: str | None = None,
+    section_start: str | None = None,
+    section_end: str | None = None,
     force_keyframes: bool = False,
-    batch_file: Optional[str] = None,
-    playlist_items: Optional[str] = None,
-    auth_override: Optional[Dict[str, str]] = None,
+    batch_file: str | None = None,
+    playlist_items: str | None = None,
+    auth_override: dict[str, str] | None = None,
     skip_chromium_dpapi_guard: bool = False,
-) -> List[str]:
+) -> list[str]:
     """Unified yt-dlp argument builder for all CLI and Web UI download modes."""
     target_dir = normalize_path(output_dir or config.get("default_download_path", ""))
     container = (video_format or config.get("default_video_format", "mkv")).lower()
     audio_ext = (audio_format or config.get("default_audio_format", "mp3")).lower()
     do_subs = config.get("embed_subtitles", True) if embed_subtitles is None else embed_subtitles
-    do_auto_subs = config.get("include_auto_subtitles", False) if include_auto_subtitles is None else include_auto_subtitles
-    do_thumb = config.get("embed_thumbnails", True) if embed_thumbnails is None else embed_thumbnails
+    do_auto_subs = (
+        config.get("include_auto_subtitles", False)
+        if include_auto_subtitles is None
+        else include_auto_subtitles
+    )
+    do_thumb = (
+        config.get("embed_thumbnails", True) if embed_thumbnails is None else embed_thumbnails
+    )
     do_sb = config.get("use_sponsorblock", False) if use_sponsorblock is None else use_sponsorblock
     sub_langs = subtitle_langs or config.get("subtitle_langs", "en")
 
@@ -338,14 +362,19 @@ def build_download_args(
         args.extend(["--playlist-items", playlist_items.strip()])
 
     if mode == "audio":
-        args.extend([
-            "--extract-audio",
-            "--audio-format", audio_ext,
-            "--audio-quality", "0",
-            "--output", os.path.join(target_dir, "%(title)s.%(ext)s"),
-            "--embed-metadata",
-            "--ignore-errors",
-        ])
+        args.extend(
+            [
+                "--extract-audio",
+                "--audio-format",
+                audio_ext,
+                "--audio-quality",
+                "0",
+                "--output",
+                os.path.join(target_dir, "%(title)s.%(ext)s"),
+                "--embed-metadata",
+                "--ignore-errors",
+            ]
+        )
         if do_thumb and audio_ext in SUPPORTED_EMBED_THUMBNAIL_CONTAINERS:
             args.append("--embed-thumbnail")
         if do_sb:
@@ -356,15 +385,21 @@ def build_download_args(
     args.extend(get_video_format_args(container, custom_format=custom_format))
 
     if mode == "playlist":
-        output_tmpl = os.path.join(target_dir, "%(playlist_title)s", "%(playlist_index)02d - %(title)s.%(ext)s")
+        output_tmpl = os.path.join(
+            target_dir, "%(playlist_title)s", "%(playlist_index)02d - %(title)s.%(ext)s"
+        )
         args.append("--ignore-errors")
     elif mode == "section":
         if not section_start or not section_end:
-            raise ValueError("Both section_start and section_end are required for section downloads.")
+            raise ValueError(
+                "Both section_start and section_end are required for section downloads."
+            )
         args.extend(["--download-sections", f"*{section_start}-{section_end}"])
         if force_keyframes:
             args.append("--force-keyframes-at-cuts")
-        output_tmpl = os.path.join(target_dir, "%(title)s_%(section_start)s-%(section_end)s.%(ext)s")
+        output_tmpl = os.path.join(
+            target_dir, "%(title)s_%(section_start)s-%(section_end)s.%(ext)s"
+        )
     elif mode == "resume":
         args.extend(["--continue", "--ignore-errors"])
         output_tmpl = os.path.join(target_dir, "%(title)s.%(ext)s")
@@ -399,12 +434,12 @@ def build_download_args(
 
 
 def _build_recommended_presets(
-    raw_formats: List[Dict[str, Any]],
-    duration: Optional[float],
-) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
+    raw_formats: list[dict[str, Any]],
+    duration: float | None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """Convert raw yt-dlp format entries into human-friendly presets and sorted stream lists."""
-    video_streams: List[Dict[str, Any]] = []
-    audio_streams: List[Dict[str, Any]] = []
+    video_streams: list[dict[str, Any]] = []
+    audio_streams: list[dict[str, Any]] = []
 
     for fmt in raw_formats:
         vcodec = fmt.get("vcodec") or "none"
@@ -417,49 +452,61 @@ def _build_recommended_presets(
 
         if vcodec == "none":
             abr = fmt.get("abr") or tbr
-            audio_streams.append({
-                "format_id": str(fmt.get("format_id", "")),
-                "ext": fmt.get("ext", ""),
-                "acodec_label": friendly_acodec(acodec),
-                "abr": float(abr) if abr else 0.0,
-                "abr_text": f"{int(round(abr))} kbps" if abr else "Auto bitrate",
-                "language": fmt.get("language") or "Default",
-                "size_bytes": size_bytes,
-                "size_exact": size_exact,
-                "size_text": format_bytes(size_bytes, exact=size_exact),
-                "note": fmt.get("format_note") or "",
-            })
+            audio_streams.append(
+                {
+                    "format_id": str(fmt.get("format_id", "")),
+                    "ext": fmt.get("ext", ""),
+                    "acodec_label": friendly_acodec(acodec),
+                    "abr": float(abr) if abr else 0.0,
+                    "abr_text": f"{int(round(abr))} kbps" if abr else "Auto bitrate",
+                    "language": fmt.get("language") or "Default",
+                    "size_bytes": size_bytes,
+                    "size_exact": size_exact,
+                    "size_text": format_bytes(size_bytes, exact=size_exact),
+                    "note": fmt.get("format_note") or "",
+                }
+            )
         else:
             height = int(fmt.get("height") or 0)
             fps = fmt.get("fps")
             dynamic_range = (fmt.get("dynamic_range") or "SDR").upper()
-            video_streams.append({
-                "format_id": str(fmt.get("format_id", "")),
-                "ext": fmt.get("ext", ""),
-                "height": height,
-                "resolution": f"{height}p" if height else (fmt.get("resolution") or "Video"),
-                "quality_label": quality_tier_label(height) if height else "Video",
-                "fps": int(fps) if fps else None,
-                "hdr": dynamic_range != "SDR",
-                "dynamic_range": dynamic_range,
-                "vcodec_label": friendly_vcodec(vcodec),
-                "acodec_label": friendly_acodec(acodec),
-                "has_audio": acodec != "none",
-                "tbr": float(tbr) if tbr else 0.0,
-                "tbr_text": f"{tbr / 1000:.1f} Mbps" if tbr and tbr >= 1000 else (f"{int(round(tbr))} kbps" if tbr else ""),
-                "size_bytes": size_bytes,
-                "size_exact": size_exact,
-                "size_text": format_bytes(size_bytes, exact=size_exact),
-                "note": fmt.get("format_note") or "",
-            })
+            video_streams.append(
+                {
+                    "format_id": str(fmt.get("format_id", "")),
+                    "ext": fmt.get("ext", ""),
+                    "height": height,
+                    "resolution": f"{height}p" if height else (fmt.get("resolution") or "Video"),
+                    "quality_label": quality_tier_label(height) if height else "Video",
+                    "fps": int(fps) if fps else None,
+                    "hdr": dynamic_range != "SDR",
+                    "dynamic_range": dynamic_range,
+                    "vcodec_label": friendly_vcodec(vcodec),
+                    "acodec_label": friendly_acodec(acodec),
+                    "has_audio": acodec != "none",
+                    "tbr": float(tbr) if tbr else 0.0,
+                    "tbr_text": f"{tbr / 1000:.1f} Mbps"
+                    if tbr and tbr >= 1000
+                    else (f"{int(round(tbr))} kbps" if tbr else ""),
+                    "size_bytes": size_bytes,
+                    "size_exact": size_exact,
+                    "size_text": format_bytes(size_bytes, exact=size_exact),
+                    "note": fmt.get("format_note") or "",
+                }
+            )
 
     video_streams.sort(key=lambda v: (v["height"], v["fps"] or 0, v["tbr"]), reverse=True)
     audio_streams.sort(key=lambda a: (a["abr"], a["size_bytes"] or 0), reverse=True)
 
-    best_opus = next((a for a in audio_streams if a["acodec_label"] == "Opus"), audio_streams[0] if audio_streams else None)
-    best_aac = next((a for a in audio_streams if a["acodec_label"] == "AAC"), audio_streams[0] if audio_streams else None)
+    best_opus = next(
+        (a for a in audio_streams if a["acodec_label"] == "Opus"),
+        audio_streams[0] if audio_streams else None,
+    )
+    best_aac = next(
+        (a for a in audio_streams if a["acodec_label"] == "AAC"),
+        audio_streams[0] if audio_streams else None,
+    )
 
-    presets: List[Dict[str, Any]] = []
+    presets: list[dict[str, Any]] = []
     seen_heights: set[int] = set()
     heights = sorted({v["height"] for v in video_streams if v["height"] >= 360}, reverse=True)
 
@@ -476,7 +523,11 @@ def _build_recommended_presets(
                 fmt_code = best_v["format_id"]
                 a_label = best_v["acodec_label"]
             elif best_opus:
-                total_size = (best_v["size_bytes"] + best_opus["size_bytes"]) if (best_v["size_bytes"] and best_opus["size_bytes"]) else best_v["size_bytes"]
+                total_size = (
+                    (best_v["size_bytes"] + best_opus["size_bytes"])
+                    if (best_v["size_bytes"] and best_opus["size_bytes"])
+                    else best_v["size_bytes"]
+                )
                 exact = best_v["size_exact"] and best_opus["size_exact"]
                 fmt_code = f"{best_v['format_id']}+{best_opus['format_id']}"
                 a_label = best_opus["acodec_label"]
@@ -488,68 +539,80 @@ def _build_recommended_presets(
 
             fps_suffix = f" · {best_v['fps']}fps" if best_v["fps"] and best_v["fps"] > 30 else ""
             container = "mp4" if (best_v["vcodec_label"] == "H.264" and a_label == "AAC") else "mkv"
-            presets.append({
-                "id": f"best-{h}",
-                "mode": "single",
-                "title": f"{h}p {best_v['quality_label']}{fps_suffix}",
-                "badge": "HIGHEST QUALITY" if len(presets) == 0 else ("HDR" if best_v["hdr"] else "BEST STREAM"),
-                "format_code": fmt_code,
-                "container": container,
-                "video_codec": best_v["vcodec_label"],
-                "audio_codec": a_label,
-                "fps": best_v["fps"],
-                "hdr": best_v["hdr"],
-                "size_bytes": total_size,
-                "size_exact": exact,
-                "size_text": format_bytes(total_size, exact=exact),
-            })
+            presets.append(
+                {
+                    "id": f"best-{h}",
+                    "mode": "single",
+                    "title": f"{h}p {best_v['quality_label']}{fps_suffix}",
+                    "badge": "HIGHEST QUALITY"
+                    if len(presets) == 0
+                    else ("HDR" if best_v["hdr"] else "BEST STREAM"),
+                    "format_code": fmt_code,
+                    "container": container,
+                    "video_codec": best_v["vcodec_label"],
+                    "audio_codec": a_label,
+                    "fps": best_v["fps"],
+                    "hdr": best_v["hdr"],
+                    "size_bytes": total_size,
+                    "size_exact": exact,
+                    "size_text": format_bytes(total_size, exact=exact),
+                }
+            )
 
         # Add H.264 + AAC MP4 compatibility preset for 1080p / 720p when primary was AV1/VP9
         if h in {1080, 720} and best_v["vcodec_label"] != "H.264":
             h264_v = next((v for v in candidates if v["vcodec_label"] == "H.264"), None)
             if h264_v and best_aac:
-                comb = (h264_v["size_bytes"] + best_aac["size_bytes"]) if (h264_v["size_bytes"] and best_aac["size_bytes"]) else h264_v["size_bytes"]
+                comb = (
+                    (h264_v["size_bytes"] + best_aac["size_bytes"])
+                    if (h264_v["size_bytes"] and best_aac["size_bytes"])
+                    else h264_v["size_bytes"]
+                )
                 exact = h264_v["size_exact"] and best_aac["size_exact"]
-                presets.append({
-                    "id": f"mp4-{h}",
-                    "mode": "single",
-                    "title": f"{h}p {h264_v['quality_label']} (MP4)",
-                    "badge": "UNIVERSAL MP4",
-                    "format_code": f"{h264_v['format_id']}+{best_aac['format_id']}",
-                    "container": "mp4",
-                    "video_codec": "H.264",
-                    "audio_codec": best_aac["acodec_label"],
-                    "fps": h264_v["fps"],
-                    "hdr": False,
-                    "size_bytes": comb,
-                    "size_exact": exact,
-                    "size_text": format_bytes(comb, exact=exact),
-                })
+                presets.append(
+                    {
+                        "id": f"mp4-{h}",
+                        "mode": "single",
+                        "title": f"{h}p {h264_v['quality_label']} (MP4)",
+                        "badge": "UNIVERSAL MP4",
+                        "format_code": f"{h264_v['format_id']}+{best_aac['format_id']}",
+                        "container": "mp4",
+                        "video_codec": "H.264",
+                        "audio_codec": best_aac["acodec_label"],
+                        "fps": h264_v["fps"],
+                        "hdr": False,
+                        "size_bytes": comb,
+                        "size_exact": exact,
+                        "size_text": format_bytes(comb, exact=exact),
+                    }
+                )
 
     if audio_streams:
         top_a = audio_streams[0]
-        presets.append({
-            "id": "audio-best",
-            "mode": "audio",
-            "title": f"Audio Only ({top_a['abr_text']})",
-            "badge": "AUDIO EXTRACT",
-            "format_code": top_a["format_id"],
-            "container": "mp3",
-            "video_codec": "None",
-            "audio_codec": top_a["acodec_label"],
-            "fps": None,
-            "hdr": False,
-            "size_bytes": top_a["size_bytes"],
-            "size_exact": top_a["size_exact"],
-            "size_text": top_a["size_text"],
-        })
+        presets.append(
+            {
+                "id": "audio-best",
+                "mode": "audio",
+                "title": f"Audio Only ({top_a['abr_text']})",
+                "badge": "AUDIO EXTRACT",
+                "format_code": top_a["format_id"],
+                "container": "mp3",
+                "video_codec": "None",
+                "audio_codec": top_a["acodec_label"],
+                "fps": None,
+                "hdr": False,
+                "size_bytes": top_a["size_bytes"],
+                "size_exact": top_a["size_exact"],
+                "size_text": top_a["size_text"],
+            }
+        )
 
     return presets, video_streams, audio_streams
 
 
-def _extract_subtitle_catalog(payload: Dict[str, Any]) -> Dict[str, List[Dict[str, str]]]:
-    def convert(source: Dict[str, Any], is_auto: bool) -> List[Dict[str, str]]:
-        items: List[Dict[str, str]] = []
+def _extract_subtitle_catalog(payload: dict[str, Any]) -> dict[str, list[dict[str, str]]]:
+    def convert(source: dict[str, Any], is_auto: bool) -> list[dict[str, str]]:
+        items: list[dict[str, str]] = []
         for code, tracks in sorted(source.items()):
             if code == "live_chat":
                 continue
@@ -570,11 +633,11 @@ def _extract_subtitle_catalog(payload: Dict[str, Any]) -> Dict[str, List[Dict[st
 
 def inspect_media(
     url: str,
-    config: Dict[str, Any],
+    config: dict[str, Any],
     toolchain: ToolchainInfo,
     *,
-    auth_override: Optional[Dict[str, str]] = None,
-) -> Dict[str, Any]:
+    auth_override: dict[str, str] | None = None,
+) -> dict[str, Any]:
     """
     Fetch structured, human-friendly metadata, pre-paired quality presets,
     video/audio streams, subtitles, and playlist entries in a single yt-dlp call.
@@ -606,11 +669,13 @@ def inspect_media(
         combined = f"{proc.stdout}\n{proc.stderr}".strip()
         issues = diagnose_ytdlp_output(combined)
         raise RuntimeError(
-            json.dumps({
-                "message": combined.splitlines()[-1] if combined else "Failed to inspect URL",
-                "issues": issues,
-                "raw": combined,
-            })
+            json.dumps(
+                {
+                    "message": combined.splitlines()[-1] if combined else "Failed to inspect URL",
+                    "issues": issues,
+                    "raw": combined,
+                }
+            )
         )
 
     payload = json.loads(proc.stdout)
@@ -627,14 +692,16 @@ def inspect_media(
     if is_playlist:
         for idx, entry in enumerate(payload.get("entries") or [], start=1):
             e_dur = entry.get("duration")
-            entries.append({
-                "index": idx,
-                "id": entry.get("id", ""),
-                "title": entry.get("title") or f"Item {idx}",
-                "duration": e_dur,
-                "duration_text": format_duration(e_dur),
-                "url": entry.get("url") or entry.get("webpage_url") or "",
-            })
+            entries.append(
+                {
+                    "index": idx,
+                    "id": entry.get("id", ""),
+                    "title": entry.get("title") or f"Item {idx}",
+                    "duration": e_dur,
+                    "duration_text": format_duration(e_dur),
+                    "url": entry.get("url") or entry.get("webpage_url") or "",
+                }
+            )
 
     return {
         "id": payload.get("id", ""),
@@ -658,16 +725,16 @@ def inspect_media(
 
 
 def execute_ytdlp(
-    args: List[str],
+    args: list[str],
     toolchain: ToolchainInfo,
     *,
-    on_line: Optional[Callable[[str], None]] = None,
-    cancel_event: Optional[threading.Event] = None,
+    on_line: Callable[[str], None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> ExecutionResult:
     """Execute yt-dlp with UTF-8 streaming output and optional cancellation."""
     executable = toolchain.ytdlp_path or "yt-dlp"
     cmd = [executable, "--newline", *args]
-    lines: List[str] = []
+    lines: list[str] = []
 
     process = subprocess.Popen(
         cmd,

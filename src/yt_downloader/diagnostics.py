@@ -1,9 +1,8 @@
 """yt-dlp error classification, argument sanitizers, and recovery transformations."""
 
 import os
-from typing import Dict, List, Optional, Tuple
 
-ISSUE_DETAILS: Dict[str, Dict[str, str]] = {
+ISSUE_DETAILS: dict[str, dict[str, str]] = {
     "subtitle_rate_limit": {
         "title": "Subtitle Download Blocked (HTTP 429)",
         "message": (
@@ -49,14 +48,17 @@ ISSUE_DETAILS: Dict[str, Dict[str, str]] = {
     },
     "ffmpeg_missing": {
         "title": "FFmpeg Not Available",
-        "message": "FFmpeg is required for merging streams, extracting audio, and embedding metadata/subtitles.",
+        "message": (
+            "FFmpeg is required for merging streams, extracting audio, "
+            "and embedding metadata/subtitles."
+        ),
     },
 }
 
 
-def strip_arg_with_value(args: List[str], flags: Tuple[str, ...]) -> List[str]:
+def strip_arg_with_value(args: list[str], flags: tuple[str, ...]) -> list[str]:
     """Return a copy of args removing any matching flag and its accompanying value."""
-    result: List[str] = []
+    result: list[str] = []
     skip_next = False
     for idx, arg in enumerate(args):
         if skip_next:
@@ -72,21 +74,23 @@ def strip_arg_with_value(args: List[str], flags: Tuple[str, ...]) -> List[str]:
     return result
 
 
-def strip_flag(args: List[str], flags: Tuple[str, ...]) -> List[str]:
+def strip_flag(args: list[str], flags: tuple[str, ...]) -> list[str]:
     """Return a copy of args with standalone boolean flags removed."""
     return [arg for arg in args if arg not in flags]
 
 
-def diagnose_ytdlp_output(output_text: str) -> List[str]:
+def diagnose_ytdlp_output(output_text: str) -> list[str]:
     """Identify known yt-dlp / YouTube failure categories from captured command output."""
-    issues: List[str] = []
+    issues: list[str] = []
     lower = output_text.lower()
 
     if "failed to decrypt with dpapi" in lower or "issues/10927" in lower:
         issues.append("dpapi")
     if "sign in to confirm you" in lower or "not a bot" in lower:
         issues.append("bot_check")
-    if "unable to download video subtitles" in lower and ("429" in lower or "too many requests" in lower):
+    if "unable to download video subtitles" in lower and (
+        "429" in lower or "too many requests" in lower
+    ):
         issues.append("subtitle_rate_limit")
     if "http error 429" in lower or "too many requests" in lower:
         issues.append("rate_limit")
@@ -103,16 +107,17 @@ def diagnose_ytdlp_output(output_text: str) -> List[str]:
 
 
 def apply_recovery_strategy(
-    args: List[str],
+    args: list[str],
     strategy: str,
     *,
-    cookies_file: Optional[str] = None,
-) -> List[str]:
+    cookies_file: str | None = None,
+) -> list[str]:
     """
     Transform a failed yt-dlp argument list using a named recovery strategy:
     - 'cookies_file': inject --cookies <path> and drop browser cookies
     - 'firefox': switch to --cookies-from-browser firefox
-    - 'sleep_default_no_tv': apply -t sleep delays + youtube:player_client=default,-tv without browser cookies
+    - 'sleep_default_no_tv': apply -t sleep delays + default,-tv client without browser cookies
+    - 'no_subtitles': disable subtitle flags to bypass timedtext 429 errors
     - 'best_format': replace --format with bv*+ba/b
     - 'remote_ejs': add --remote-components ejs:github
     """
@@ -144,15 +149,22 @@ def apply_recovery_strategy(
         )
         return [
             "--no-cookies-from-browser",
-            "--sleep-subtitles", "5",
-            "--sleep-requests", "1.5",
-            "--sleep-interval", "10",
-            "--max-sleep-interval", "20",
-            "--extractor-args", "youtube:player_client=default,-tv",
+            "--sleep-subtitles",
+            "5",
+            "--sleep-requests",
+            "1.5",
+            "--sleep-interval",
+            "10",
+            "--max-sleep-interval",
+            "20",
+            "--extractor-args",
+            "youtube:player_client=default,-tv",
         ] + updated
 
     if strategy == "no_subtitles":
-        updated = strip_arg_with_value(updated, ("--sub-langs", "--sub-lang", "--convert-subs", "--sleep-subtitles"))
+        updated = strip_arg_with_value(
+            updated, ("--sub-langs", "--sub-lang", "--convert-subs", "--sleep-subtitles")
+        )
         updated = strip_flag(
             updated,
             (

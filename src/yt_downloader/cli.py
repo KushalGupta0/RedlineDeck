@@ -5,7 +5,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from yt_downloader.config import (
     AUDIO_FORMATS,
@@ -33,6 +33,7 @@ try:
     init(autoreset=True)
     COLORS_AVAILABLE = True
 except ImportError:
+
     class _MockColor:
         def __getattr__(self, _name: str) -> str:
             return ""
@@ -44,9 +45,9 @@ except ImportError:
 class YouTubeDownloaderCLI:
     """Thin interactive CLI menu over the modular yt_downloader core."""
 
-    def __init__(self, config_path: Optional[str] = None, check_tools_on_init: bool = True):
+    def __init__(self, config_path: str | None = None, check_tools_on_init: bool = True):
         self.store = ConfigStore(config_path)
-        self.config: Dict[str, Any] = self.store.data
+        self.config: dict[str, Any] = self.store.data
         self.toolchain: ToolchainInfo = ToolchainInfo()
         if check_tools_on_init:
             self.check_environment()
@@ -54,9 +55,13 @@ class YouTubeDownloaderCLI:
     def check_environment(self) -> None:
         self.toolchain = detect_toolchain()
         if not self.toolchain.ytdlp_path or not self.toolchain.ytdlp_version:
-            self.print_error("yt-dlp not found! Install via winget or: pip install \"yt-dlp[default]\"")
+            self.print_error(
+                'yt-dlp not found! Install via winget or: pip install "yt-dlp[default]"'
+            )
             sys.exit(1)
-        self.print_success(f"yt-dlp found: {self.toolchain.ytdlp_version} ({self.toolchain.ytdlp_path})")
+        self.print_success(
+            f"yt-dlp found: {self.toolchain.ytdlp_version} ({self.toolchain.ytdlp_path})"
+        )
 
         if self.toolchain.js_runtime:
             self.print_success(
@@ -64,7 +69,9 @@ class YouTubeDownloaderCLI:
                 f"{self.toolchain.js_runtime_version} ({self.toolchain.js_runtime_path})"
             )
         else:
-            self.print_warning("No JavaScript runtime found; YouTube EJS extraction may drop formats.")
+            self.print_warning(
+                "No JavaScript runtime found; YouTube EJS extraction may drop formats."
+            )
 
         if self.toolchain.ffmpeg_path:
             ffprobe_ok = "ok" if self.toolchain.ffprobe_path else "missing"
@@ -103,15 +110,21 @@ class YouTubeDownloaderCLI:
         raw = self.get_input(prompt)
         return normalize_path(raw) if raw else default
 
-    def _guard_chromium_auth(self, browser: str) -> Optional[Dict[str, str]]:
+    def _guard_chromium_auth(self, browser: str) -> dict[str, str] | None:
         """Handle Windows Chromium DPAPI warning interactively."""
         if not is_windows_chromium_browser(browser):
             return {"mode": "browser", "cookies_file": "", "cookies_browser": browser}
 
         self.print_warning(
-            f"'{browser}' on Windows uses Chromium App-Bound Encryption (DPAPI error, yt-dlp #10927)."
+            f"'{browser}' on Windows uses Chromium App-Bound Encryption "
+            "(DPAPI error, yt-dlp #10927)."
         )
-        print("  1. Use an exported cookies.txt file\n  2. Use Firefox (--cookies-from-browser firefox)\n  3. Skip cookies\n  4. Try anyway")
+        print(
+            "  1. Use an exported cookies.txt file\n"
+            "  2. Use Firefox (--cookies-from-browser firefox)\n"
+            "  3. Skip cookies\n"
+            "  4. Try anyway"
+        )
         choice = self.get_input("Choose (1-4, default: 1)") or "1"
         if choice == "1":
             path = self.get_path_input("Enter path to cookies.txt")
@@ -124,7 +137,7 @@ class YouTubeDownloaderCLI:
             return {"mode": "none", "cookies_file": "", "cookies_browser": ""}
         return {"mode": "browser", "cookies_file": "", "cookies_browser": browser}
 
-    def _offer_recovery(self, args: List[str], issues: List[str]) -> Optional[List[str]]:
+    def _offer_recovery(self, args: list[str], issues: list[str]) -> list[str] | None:
         print()
         for code in issues:
             info = ISSUE_DETAILS.get(code)
@@ -146,7 +159,10 @@ class YouTubeDownloaderCLI:
             if not path or not os.path.isfile(path):
                 self.print_error(f"Cookies file not found: {path}")
                 return None
-            if self.get_input("Save cookies.txt to default settings? (y/n, default: y)").lower() != "n":
+            if (
+                self.get_input("Save cookies.txt to default settings? (y/n, default: y)").lower()
+                != "n"
+            ):
                 self.store.update({"auth_mode": "cookies_file", "cookies_file": path})
             return apply_recovery_strategy(args, "cookies_file", cookies_file=path)
         strategy_map = {
@@ -159,11 +175,18 @@ class YouTubeDownloaderCLI:
         strategy = strategy_map.get(choice)
         return apply_recovery_strategy(args, strategy) if strategy else None
 
-    def run_ytdlp(self, args: List[str], success_message: str = "Completed!", allow_recovery: bool = True) -> bool:
+    def run_ytdlp(
+        self, args: list[str], success_message: str = "Completed!", allow_recovery: bool = True
+    ) -> bool:
         current = list(args)
         while True:
             exe = self.toolchain.ytdlp_path or "yt-dlp"
-            self.print_info(f"Executing: {subprocess.list2cmdline([exe, *current]) if os.name == 'nt' else ' '.join([exe, *current])}\n")
+            cmd_str = (
+                subprocess.list2cmdline([exe, *current])
+                if os.name == "nt"
+                else " ".join([exe, *current])
+            )
+            self.print_info(f"Executing: {cmd_str}\n")
             res = execute_ytdlp(current, self.toolchain, on_line=print)
             if res.ok:
                 self.print_success(success_message)
@@ -177,7 +200,7 @@ class YouTubeDownloaderCLI:
                 return False
             current = retry_args
 
-    def _prompt_output_dir(self) -> Optional[str]:
+    def _prompt_output_dir(self) -> str | None:
         out = self.get_path_input(
             f"Output folder (default: {self.config['default_download_path']})",
             self.config["default_download_path"],
@@ -187,8 +210,10 @@ class YouTubeDownloaderCLI:
             return None
         return out
 
-    def _active_auth_override(self) -> Optional[Dict[str, str]]:
-        if self.config.get("auth_mode") == "browser" and is_windows_chromium_browser(self.config.get("cookies_browser", "")):
+    def _active_auth_override(self) -> dict[str, str] | None:
+        if self.config.get("auth_mode") == "browser" and is_windows_chromium_browser(
+            self.config.get("cookies_browser", "")
+        ):
             return self._guard_chromium_auth(self.config["cookies_browser"])
         return None
 
@@ -209,11 +234,25 @@ class YouTubeDownloaderCLI:
         ]
         for idx, label in enumerate(items, start=1):
             print(f"{idx:2d}. {label}")
-        print(f"{Fore.RED if COLORS_AVAILABLE else ''} 0. ❌ Exit{Style.RESET_ALL if COLORS_AVAILABLE else ''}\n")
+        exit_prefix = Fore.RED if COLORS_AVAILABLE else ""
+        exit_suffix = Style.RESET_ALL if COLORS_AVAILABLE else ""
+        print(f"{exit_prefix} 0. ❌ Exit{exit_suffix}\n")
 
-        rt = f"{self.toolchain.js_runtime_name} ({self.toolchain.js_runtime_version})" if self.toolchain.js_runtime else "none"
-        print(f"  Path: {self.config['default_download_path']} | Video: {self.config['default_video_format']} | Audio: {self.config['default_audio_format']}")
-        print(f"  JS runtime: {rt} | Auth: {self.config.get('auth_mode', 'none')} | 429 Guard: {'ON' if self.config.get('use_rate_limit_protection', True) else 'OFF'}")
+        rt = (
+            f"{self.toolchain.js_runtime_name} ({self.toolchain.js_runtime_version})"
+            if self.toolchain.js_runtime
+            else "none"
+        )
+        guard_label = "ON" if self.config.get("use_rate_limit_protection", True) else "OFF"
+        print(
+            f"  Path: {self.config['default_download_path']} | "
+            f"Video: {self.config['default_video_format']} | "
+            f"Audio: {self.config['default_audio_format']}"
+        )
+        print(
+            f"  JS runtime: {rt} | Auth: {self.config.get('auth_mode', 'none')} | "
+            f"429 Guard: {guard_label}"
+        )
 
     def download_playlist(self, custom: bool = False) -> None:
         self.print_header("🎚️ Playlist Custom Quality" if custom else "📥 Download Full Playlist")
@@ -224,7 +263,9 @@ class YouTubeDownloaderCLI:
 
         custom_fmt = None
         if custom:
-            probe = build_common_args(self.config, self.toolchain, auth_override=self._active_auth_override())
+            probe = build_common_args(
+                self.config, self.toolchain, auth_override=self._active_auth_override()
+            )
             if not self.run_ytdlp([*probe, "-F", "--playlist-items", "1", url], "Formats fetched."):
                 return
             custom_fmt = self.get_clean_input("Enter format code (e.g., 398+251)")
@@ -235,7 +276,9 @@ class YouTubeDownloaderCLI:
         out = self._prompt_output_dir()
         if not out:
             return
-        embed_subs = self.get_input("Embed subtitles? (y/n, default: y)").lower() != "n" if custom else None
+        embed_subs = (
+            self.get_input("Embed subtitles? (y/n, default: y)").lower() != "n" if custom else None
+        )
         args = build_download_args(
             mode="playlist",
             url=url,
@@ -258,7 +301,9 @@ class YouTubeDownloaderCLI:
 
         custom_fmt = None
         if self.get_input("Choose quality: (1) Highest (2) Custom [default: 1]") == "2":
-            probe = build_common_args(self.config, self.toolchain, auth_override=self._active_auth_override())
+            probe = build_common_args(
+                self.config, self.toolchain, auth_override=self._active_auth_override()
+            )
             if not self.run_ytdlp([*probe, "-F", url], "Formats fetched."):
                 return
             custom_fmt = self.get_clean_input("Enter format code (e.g., 398+251)")
@@ -288,7 +333,10 @@ class YouTubeDownloaderCLI:
             self.print_error("Invalid URL!")
             return
         default_audio = self.config["default_audio_format"]
-        choice = self.get_input(f"Format ({'/'.join(AUDIO_FORMATS)}, default: {default_audio})").lower() or default_audio
+        choice = (
+            self.get_input(f"Format ({'/'.join(AUDIO_FORMATS)}, default: {default_audio})").lower()
+            or default_audio
+        )
         out = self._prompt_output_dir()
         if not out:
             return
@@ -310,7 +358,12 @@ class YouTubeDownloaderCLI:
         if not validate_url(url):
             self.print_error("Invalid URL!")
             return
-        common = build_common_args(self.config, self.toolchain, auth_override=self._active_auth_override(), skip_chromium_dpapi_guard=True)
+        common = build_common_args(
+            self.config,
+            self.toolchain,
+            auth_override=self._active_auth_override(),
+            skip_chromium_dpapi_guard=True,
+        )
         self.run_ytdlp([*common, "-F", "--list-subs", url], "Formats and subtitles listed.")
 
     def batch_download(self) -> None:
@@ -348,7 +401,7 @@ class YouTubeDownloaderCLI:
             self.print_error("Invalid URL!")
             return
         method = self.get_input("(1) cookies.txt file (2) Browser cookies [default: 1]") or "1"
-        auth: Optional[Dict[str, str]] = None
+        auth: dict[str, str] | None = None
         if method == "2":
             browser = self.get_clean_input("Browser (firefox/chrome/edge)").lower() or "firefox"
             auth = self._guard_chromium_auth(browser)
@@ -358,12 +411,18 @@ class YouTubeDownloaderCLI:
                 self.print_error(f"Cookies file not found: {path}")
                 return
             auth = {"mode": "cookies_file", "cookies_file": path, "cookies_browser": ""}
-        if auth and auth["mode"] != "none" and self.get_input("Save as default auth? (y/n, default: n)").lower() == "y":
-            self.store.update({
-                "auth_mode": auth["mode"],
-                "cookies_file": auth["cookies_file"],
-                "cookies_browser": auth["cookies_browser"],
-            })
+        if (
+            auth
+            and auth["mode"] != "none"
+            and self.get_input("Save as default auth? (y/n, default: n)").lower() == "y"
+        ):
+            self.store.update(
+                {
+                    "auth_mode": auth["mode"],
+                    "cookies_file": auth["cookies_file"],
+                    "cookies_browser": auth["cookies_browser"],
+                }
+            )
         out = self._prompt_output_dir()
         if not out:
             return
@@ -409,11 +468,20 @@ class YouTubeDownloaderCLI:
 
     def advanced_options(self) -> None:
         self.print_header("🧠 Advanced Options")
-        print("  1. Toggle SponsorBlock\n  2. Toggle Thumbnail Embedding\n  3. Toggle Subtitle Embedding")
+        print(
+            "  1. Toggle SponsorBlock\n"
+            "  2. Toggle Thumbnail Embedding\n"
+            "  3. Toggle Subtitle Embedding"
+        )
         print("  4. Change Default Path\n  5. Change Audio Format\n  6. Change Video Format")
-        print("  7. Toggle 429 Rate-Limit Protection\n  8. Set Subtitle Languages\n  9. Set YouTube Player Client\n  0. Back")
+        print(
+            "  7. Toggle 429 Rate-Limit Protection\n"
+            "  8. Set Subtitle Languages\n"
+            "  9. Set YouTube Player Client\n"
+            "  0. Back"
+        )
         choice = self.get_input("Select (0-9)")
-        patch: Dict[str, Any] = {}
+        patch: dict[str, Any] = {}
         if choice == "1":
             patch["use_sponsorblock"] = not self.config["use_sponsorblock"]
         elif choice == "2":
@@ -506,7 +574,9 @@ class YouTubeDownloaderCLI:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="YouTube Video Downloader CLI & Web Launcher")
-    parser.add_argument("--check", action="store_true", help="Verify yt-dlp, Deno, and FFmpeg setup")
+    parser.add_argument(
+        "--check", action="store_true", help="Verify yt-dlp, Deno, and FFmpeg setup"
+    )
     parser.add_argument("--web", action="store_true", help="Launch the local Neobrutalism Web UI")
     parser.add_argument("--host", default="127.0.0.1", help="Web UI bind host")
     parser.add_argument("--port", type=int, default=8765, help="Web UI port")

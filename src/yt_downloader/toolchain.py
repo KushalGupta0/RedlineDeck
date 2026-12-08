@@ -5,7 +5,6 @@ import shutil
 import subprocess
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Dict, Optional, Tuple
 
 SUPPORTED_JS_RUNTIMES = ("deno", "node", "bun", "quickjs")
 
@@ -24,22 +23,22 @@ WINDOWS_CHROMIUM_DPAPI_BROWSERS = {
 class ToolchainInfo:
     """Snapshot of detected external binaries and versions."""
 
-    ytdlp_path: Optional[str] = None
-    ytdlp_version: Optional[str] = None
-    js_runtime_name: Optional[str] = None
-    js_runtime_path: Optional[str] = None
-    js_runtime_version: Optional[str] = None
-    ffmpeg_path: Optional[str] = None
-    ffprobe_path: Optional[str] = None
-    ffmpeg_version: Optional[str] = None
+    ytdlp_path: str | None = None
+    ytdlp_version: str | None = None
+    js_runtime_name: str | None = None
+    js_runtime_path: str | None = None
+    js_runtime_version: str | None = None
+    ffmpeg_path: str | None = None
+    ffprobe_path: str | None = None
+    ffmpeg_version: str | None = None
 
     @property
-    def js_runtime(self) -> Optional[Tuple[str, str]]:
+    def js_runtime(self) -> tuple[str, str] | None:
         if self.js_runtime_name and self.js_runtime_path:
             return (self.js_runtime_name, self.js_runtime_path)
         return None
 
-    def to_dict(self) -> Dict[str, Optional[str]]:
+    def to_dict(self) -> dict[str, str | None]:
         return asdict(self)
 
 
@@ -57,7 +56,7 @@ def is_windows_chromium_browser(browser_spec: str) -> bool:
     return os.name == "nt" and parse_browser_name(browser_spec) in WINDOWS_CHROMIUM_DPAPI_BROWSERS
 
 
-def _run_version_probe(cmd: list[str]) -> Optional[str]:
+def _run_version_probe(cmd: list[str]) -> str | None:
     """Run a version command safely and return its first non-empty line."""
     try:
         res = subprocess.run(
@@ -75,7 +74,7 @@ def _run_version_probe(cmd: list[str]) -> Optional[str]:
         return None
 
 
-def detect_ytdlp() -> Optional[str]:
+def detect_ytdlp() -> str | None:
     """Locate the yt-dlp binary on PATH or common Windows install paths."""
     candidates = [
         shutil.which("yt-dlp"),
@@ -87,7 +86,7 @@ def detect_ytdlp() -> Optional[str]:
     return shutil.which("yt-dlp")
 
 
-def detect_js_runtime() -> Optional[Tuple[str, str]]:
+def detect_js_runtime() -> tuple[str, str] | None:
     """Detect an available JS runtime (preferring Deno for yt-dlp EJS challenge solving)."""
     exe_suffix = ".exe" if os.name == "nt" else ""
     deno_candidates = [
@@ -105,7 +104,7 @@ def detect_js_runtime() -> Optional[Tuple[str, str]]:
     return None
 
 
-def detect_ffmpeg() -> Tuple[Optional[str], Optional[str]]:
+def detect_ffmpeg() -> tuple[str | None, str | None]:
     """Locate ffmpeg and ffprobe executables."""
     return (shutil.which("ffmpeg"), shutil.which("ffprobe"))
 
@@ -120,7 +119,9 @@ def detect_toolchain() -> ToolchainInfo:
     js_rt = detect_js_runtime()
     if js_rt:
         info.js_runtime_name, info.js_runtime_path = js_rt
-        info.js_runtime_version = _run_version_probe([info.js_runtime_path, "--version"]) or "detected"
+        info.js_runtime_version = (
+            _run_version_probe([info.js_runtime_path, "--version"]) or "detected"
+        )
 
     info.ffmpeg_path, info.ffprobe_path = detect_ffmpeg()
     if info.ffmpeg_path:
