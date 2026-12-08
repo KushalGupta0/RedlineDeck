@@ -101,9 +101,7 @@ def test_job_lifecycle_failure_diagnosis_and_retry(tmp_path: Path):
         assert job["status"] == "failed"
         assert "bot_check" in job["issues"]
 
-        retried = client.post(
-            f"/api/jobs/{job_id}/retry", json={"strategy": "sleep_default_no_tv"}
-        )
+        retried = client.post(f"/api/jobs/{job_id}/retry", json={"strategy": "sleep_default_no_tv"})
         assert retried.status_code == 201
         retry_id = retried.json()["job"]["id"]
 
