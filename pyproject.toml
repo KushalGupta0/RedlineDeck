@@ -25,6 +25,7 @@ build-backend = "uv_build"
 dev = [
     "httpx>=0.29.0",
     "mypy>=2.4.1",
+    "pyright>=1.1.414",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
@@ -45,3 +46,10 @@ check_untyped_defs = true
 [[tool.mypy.overrides]]
 module = ["colorama"]
 ignore_missing_imports = true
+
+[tool.pyright]
+pythonVersion = "3.14"
+venvPath = "."
+venv = ".venv"
+include = ["src", "tests", "scripts", "youtube_downloader_cli.py"]
+typeCheckingMode = "standard"
