@@ -1,10 +1,15 @@
 """Configuration management, path helpers, and URL validation."""
 
+from __future__ import annotations
+
+import contextlib
 import json
 import os
 import re
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 SUPPORTED_EMBED_SUBS_CONTAINERS = {"mp4", "mkv", "webm"}
 SUPPORTED_EMBED_THUMBNAIL_CONTAINERS = {"mp4", "mkv", "mp3", "m4a", "opus", "flac"}
@@ -12,10 +17,33 @@ VIDEO_CONTAINERS = ("mkv", "mp4", "webm", "avi")
 AUDIO_FORMATS = ("mp3", "opus", "m4a", "flac", "wav")
 
 
+def is_termux() -> bool:
+    """Return True when running inside Termux on Android."""
+    return "TERMUX_VERSION" in os.environ or Path("/data/data/com.termux").exists()
+
+
+def default_platform_download_dir() -> str:
+    """Resolve sensible default download folder per platform."""
+    if is_termux():
+        shared_music = Path("/storage/emulated/0/Music/RedlineDeck")
+        if Path("/storage/emulated/0").exists():
+            return str(shared_music)
+        return str(Path.home() / "Music" / "RedlineDeck")
+    return str(Path.home() / "Downloads" / "YouTube")
+
+
+def default_cache_dir() -> Path:
+    """Resolve platform cache directory for full-length sources and manifests."""
+    env_dir = os.environ.get("REDLINEDECK_CACHE_DIR")
+    if env_dir:
+        return Path(normalize_path(env_dir))
+    return Path.home() / ".cache" / "redlinedeck"
+
+
 def get_default_config() -> dict[str, Any]:
     """Return a fresh copy of the default configuration dictionary."""
     return {
-        "default_download_path": str(Path.home() / "Downloads" / "YouTube"),
+        "default_download_path": default_platform_download_dir(),
         "default_audio_format": "mp3",
         "default_video_format": "mkv",
         "use_sponsorblock": False,
@@ -32,6 +60,8 @@ def get_default_config() -> dict[str, Any]:
         "playlist_sleep_max": 8,
         "youtube_player_client": "auto",  # "auto" or e.g. "default,-tv"
         "use_remote_ejs": False,
+        "cache_dir": str(default_cache_dir()),
+        "profiles": {},
     }
 
 
@@ -104,25 +134,29 @@ class ConfigStore:
         self.data: dict[str, Any] = self.load()
 
     def load(self) -> dict[str, Any]:
-        """Load configuration from disk and merge missing default keys."""
+        """Load JSON or YAML configuration from disk and merge missing default keys."""
         defaults = get_default_config()
-        try:
+        with contextlib.suppress(Exception):
             if self.path.exists():
-                with self.path.open("r", encoding="utf-8") as handle:
-                    loaded = json.load(handle)
+                text = self.path.read_text(encoding="utf-8")
+                if self.path.suffix.lower() in {".yaml", ".yml"}:
+                    loaded = yaml.safe_load(text)
+                else:
+                    loaded = json.loads(text)
                 if isinstance(loaded, dict):
                     for key, value in defaults.items():
                         loaded.setdefault(key, value)
                     return loaded
-        except Exception:
-            pass
         return defaults
 
     def save(self) -> None:
-        """Persist current configuration to disk."""
+        """Persist current configuration to disk (JSON or YAML)."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("w", encoding="utf-8") as handle:
-            json.dump(self.data, handle, indent=2)
+            if self.path.suffix.lower() in {".yaml", ".yml"}:
+                yaml.safe_dump(self.data, handle, sort_keys=False)
+            else:
+                json.dump(self.data, handle, indent=2)
 
     def update(self, patch: dict[str, Any]) -> dict[str, Any]:
         """Apply partial updates for recognized keys and persist."""
