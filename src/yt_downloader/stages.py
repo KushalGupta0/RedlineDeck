@@ -210,6 +210,15 @@ def build_ffmpeg_pipeline(
 
     filter_complex, output_pad, applied = compile_filter_graph(tracks, stages)
 
+    if len(output_paths) > 1:
+        split_pads = [f"[out{i}]" for i in range(len(output_paths))]
+        filter_complex = (
+            f"{filter_complex};{output_pad}asplit={len(output_paths)}{''.join(split_pads)}"
+        )
+        mapped_pads = split_pads
+    else:
+        mapped_pads = [output_pad]
+
     cmd: list[str] = [ffmpeg_bin, "-y"]
     for tr in tracks:
         cmd.extend(["-i", str(tr.path)])
@@ -221,9 +230,9 @@ def build_ffmpeg_pipeline(
         for k, v in tag_stage.options["fields"].items():
             metadata_args.extend(["-metadata", f"{k}={v}"])
 
-    for out_path in output_paths:
+    for pad, out_path in zip(mapped_pads, output_paths, strict=True):
         fmt = out_path.suffix.lstrip(".") or "mp3"
-        cmd.extend(["-map", output_pad])
+        cmd.extend(["-map", pad])
         cmd.extend(
             _codec_args_for_format(
                 fmt,
