@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to **RedlineDeck (`yt-downloader`)** are documented in this file.
+Any change to CLI flags, exit codes, JSON schemas, or YAML job file keys requires a changelog entry.
+
+## [2.0.0] - 2026-12-13
+
+### Added
+- **Scriptable `rld` CLI** with subcommands:
+  - `rld audio URL [-f FORMAT] [-o DIR] [--start TS] [--end TS]`
+  - `rld video URL [-q HEIGHT] [-f CONTAINER] [-o DIR] [--start TS] [--end TS]`
+  - `rld batch FILE [--profile NAME] [--jobs N] [--audio]`
+  - `rld run JOB_YAML`
+  - `rld info URL`
+  - `rld doctor [--offline]`
+  - `rld cache list | prune [--days N] [--max-mb M] | clear`
+  - `rld profile list | show NAME`
+  - `rld update [--pin VERSION]`
+  - `rld web [--host HOST] [--port PORT]`
+- **Global CLI Flags**: `--json`, `--quiet`, `--verbose`, `--profile`, `--config`, `--cache-dir`, `--jobs`, `--dry-run`, `--no-color`.
+- **Stable Exit Codes (`0–7`)** and **`schema_version: "2.0"`** JSON output contract on `stdout` (logs/progress on `stderr`).
+- **Unified `Job` Model & Strict YAML Validator** (`version: 1|2`, `profile`, `output`, `tracks`, `stages`, `hooks`, `retry`, `pin_ytdlp`).
+- **Single-Pass FFmpeg Filter-Graph Compiler** supporting `trim`, `normalize`, `gain`, `silence_trim`, `crossfade`, `concat`, `fade`, `convert`, `tag`, and multi-output `asplit`.
+- **Content Cache & Resumable Manifest** keyed by video ID & format with SHA-256 verification and LRU/age pruning (`CacheStore`, `Manifest`).
+- **Provenance Sidecars** (`<output>.redline.json`) and **Lifecycle Hooks** (`on_start`, `on_item_done`, `on_item_failed`, `on_complete`).
+- **Public Python API** (`download_audio`, `download_video`, `run_job`, `run_job_file`, `inspect`).
+- **Termux Support**: Python floor lowered to `>=3.10`, lightweight base package (`web`, `stems`, `analyze`, `match` moved to optional extras), Termux installer (`scripts/install-termux.sh`), and multi-OS GitHub Actions CI.
+
+## [1.0.0] - 2026-12-08
+
+### Added
+- Modular `src/yt_downloader` architecture (`config`, `toolchain`, `diagnostics`, `runner`, `cli`).
+- FastAPI + SSE local backend and multi-view Neobrutalism React + Vite Web UI (`yt-web`).
+- Deno EJS alignment, Windows Chromium DPAPI guard (`#10927`), and HTTP 429 / subtitle rate-limit recovery.
+- Cross-OS toolchain installers (`scripts/install-tools.ps1`, `scripts/install-tools.sh`, `scripts/bootstrap.py`).
