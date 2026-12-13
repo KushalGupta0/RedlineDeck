@@ -31,7 +31,7 @@ from yt_downloader.profiles import get_profile, list_profiles
 def _make_global_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--json", action="store_true", help="Emit single JSON document to stdout")
-    common.add_argument("--quiet", "-q", action="store_true", help="Suppress stderr progress logs")
+    common.add_argument("--quiet", action="store_true", help="Suppress stderr progress logs")
     common.add_argument("--verbose", "-v", action="store_true", help="Enable verbose stderr logs")
     common.add_argument("--profile", help="Configuration profile name (e.g., remix, podcast)")
     common.add_argument("--config", help="Path to JSON or YAML config file")
