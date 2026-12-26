@@ -23,6 +23,13 @@ from yt_downloader.config import (
     normalize_path,
     validate_url,
 )
+from yt_downloader.metadata import (
+    export_metadata,
+    extract_metadata,
+    render_metadata_csv,
+    render_metadata_markdown,
+    render_metadata_text,
+)
 from yt_downloader.runner import build_download_args, inspect_media
 from yt_downloader.toolchain import ToolchainInfo, detect_toolchain, is_windows_chromium_browser
 from yt_downloader.web.job_manager import JobManager
@@ -33,6 +40,18 @@ DIST_DIR = Path(__file__).resolve().parent / "dist"
 
 class InspectRequest(BaseModel):
     url: str
+
+
+class MetadataRequest(BaseModel):
+    url: str
+    deep: bool = True
+    include_thumbnails: bool = False
+    embed_thumbnails_base64: bool = False
+    save_to_disk: bool = False
+    export_formats: list[str] = Field(default_factory=lambda: ["json", "markdown", "csv"])
+    output_dir: str | None = None
+    playlist_items: str | None = None
+    name: str | None = None
 
 
 class CreateJobRequest(BaseModel):
@@ -177,6 +196,58 @@ def create_app(
             except Exception:
                 err_data = {"message": str(exc), "issues": []}
             raise HTTPException(status_code=422, detail=err_data) from exc
+
+    @app.post("/api/metadata")
+    async def metadata(payload: MetadataRequest) -> dict[str, Any]:
+        url = clean_user_input(payload.url)
+        if not validate_url(url):
+            raise HTTPException(
+                status_code=400, detail="Please enter a valid YouTube or HTTP(S) URL."
+            )
+        out_dir: str | None = None
+        if payload.save_to_disk or payload.include_thumbnails:
+            base = normalize_path(payload.output_dir or store.data["default_download_path"])
+            out_dir = str(Path(base) / "metadata")
+            if not ensure_directory(out_dir):
+                raise HTTPException(
+                    status_code=400, detail=f"Cannot create metadata directory: {out_dir}"
+                )
+        try:
+            doc = await asyncio.to_thread(
+                extract_metadata,
+                url,
+                store.data,
+                toolchain,
+                deep=payload.deep,
+                include_thumbnails=payload.include_thumbnails,
+                embed_thumbnails_base64=payload.embed_thumbnails_base64,
+                output_dir=out_dir,
+                playlist_items=payload.playlist_items,
+            )
+        except RuntimeError as exc:
+            try:
+                err_data = json.loads(str(exc))
+            except Exception:
+                err_data = {"message": str(exc), "issues": []}
+            raise HTTPException(status_code=422, detail=err_data) from exc
+
+        exported: list[str] = []
+        if payload.save_to_disk and out_dir is not None:
+            exported = export_metadata(
+                doc,
+                out_dir,
+                formats=tuple(payload.export_formats or ["json"]),
+                name=payload.name,
+            )
+            doc["exported_files"] = exported
+
+        return {
+            "metadata": doc,
+            "markdown": render_metadata_markdown(doc),
+            "csv": render_metadata_csv(doc),
+            "text": render_metadata_text(doc),
+            "exported_files": exported,
+        }
 
     @app.get("/api/jobs")
     async def list_jobs() -> dict[str, Any]:

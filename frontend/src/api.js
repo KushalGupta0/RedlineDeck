@@ -33,6 +33,12 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url }),
     }),
+  metadata: (payload) =>
+    request("/api/metadata", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
   listJobs: () => request("/api/jobs"),
   createJob: (payload) =>
     request("/api/jobs", {

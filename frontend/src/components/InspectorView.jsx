@@ -1,5 +1,17 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Film, Headphones, ListVideo, Subtitles } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Copy,
+  Download,
+  FileText,
+  Film,
+  Headphones,
+  ListVideo,
+  Subtitles,
+} from "lucide-react";
+import { api } from "../api";
 
 function formatBytesClient(bytes, exact = true) {
   if (!bytes || bytes <= 0) return "Size unknown";
@@ -15,11 +27,30 @@ function formatBytesClient(bytes, exact = true) {
   return `${prefix}${bytes} B`;
 }
 
+function downloadTextFile(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function slugifyName(text) {
+  return (text || "metadata")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 48) || "metadata";
+}
+
 export default function InspectorView({
   media,
   form,
   onBack,
   onLaunch,
+  onNotify,
 }) {
   const [tab, setTab] = useState("recommended");
   const presets = useMemo(() => media.recommended_presets || [], [media.recommended_presets]);
@@ -39,6 +70,12 @@ export default function InspectorView({
   const [selectedPlaylistIdx, setSelectedPlaylistIdx] = useState(() =>
     (media.entries || []).map((e) => e.index)
   );
+  const [metaDeep, setMetaDeep] = useState(true);
+  const [metaThumbs, setMetaThumbs] = useState(Boolean(media.is_playlist));
+  const [metaEmbedB64, setMetaEmbedB64] = useState(false);
+  const [metaLoading, setMetaLoading] = useState(false);
+  const [metaResult, setMetaResult] = useState(null);
+  const [metaError, setMetaError] = useState("");
 
   const activePreset = useMemo(
     () => presets.find((p) => p.id === selectedPresetId) || presets[0],
@@ -105,6 +142,55 @@ export default function InspectorView({
     setSelectedPlaylistIdx((prev) =>
       prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx].sort((a, b) => a - b)
     );
+  };
+
+  const handleExtractMetadata = async (saveToDisk = false) => {
+    setMetaLoading(true);
+    setMetaError("");
+    let playlistItems = null;
+    if (
+      media.is_playlist &&
+      media.entries?.length &&
+      selectedPlaylistIdx.length > 0 &&
+      selectedPlaylistIdx.length < media.entries.length
+    ) {
+      playlistItems = selectedPlaylistIdx.join(",");
+    }
+    try {
+      const result = await api.metadata({
+        url: media.webpage_url,
+        deep: metaDeep,
+        include_thumbnails: metaThumbs || saveToDisk,
+        embed_thumbnails_base64: metaEmbedB64,
+        save_to_disk: saveToDisk,
+        export_formats: ["json", "markdown", "csv", "text"],
+        output_dir: form.outputDir || null,
+        playlist_items: playlistItems,
+      });
+      setMetaResult(result);
+      if (onNotify) {
+        onNotify(
+          saveToDisk
+            ? `Saved ${result.exported_files?.length || 0} metadata file(s) to disk.`
+            : "Full metadata & playlist details extracted.",
+          true
+        );
+      }
+    } catch (err) {
+      setMetaError(err.message);
+      if (onNotify) onNotify(`Metadata error: ${err.message}`);
+    } finally {
+      setMetaLoading(false);
+    }
+  };
+
+  const handleCopy = async (text, label) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      if (onNotify) onNotify(`Copied ${label} to clipboard.`, true);
+    } catch {
+      if (onNotify) onNotify(`Clipboard copy failed for ${label}.`);
+    }
   };
 
   const handleLaunch = () => {
@@ -239,6 +325,13 @@ export default function InspectorView({
             onClick={() => setTab("subtitles")}
           >
             <Subtitles size={14} /> SUBTITLES ({selectedSubs.length})
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${tab === "details" ? "active" : ""}`}
+            onClick={() => setTab("details")}
+          >
+            <FileText size={14} /> AI / DETAILS
           </button>
         </div>
 
@@ -375,6 +468,170 @@ export default function InspectorView({
                 ))}
               </div>
             </div>
+          </div>
+        )}
+
+        {tab === "details" && (
+          <div className="form-stack">
+            <div className="switch-row">
+              <label className="check-box">
+                <input
+                  type="checkbox"
+                  checked={metaDeep}
+                  onChange={(e) => setMetaDeep(e.target.checked)}
+                />
+                <span>FULL DESCRIPTIONS &amp; TAGS</span>
+              </label>
+              <label className="check-box">
+                <input
+                  type="checkbox"
+                  checked={metaThumbs}
+                  onChange={(e) => setMetaThumbs(e.target.checked)}
+                />
+                <span>ATTACH THUMBNAILS</span>
+              </label>
+              <label className="check-box">
+                <input
+                  type="checkbox"
+                  checked={metaEmbedB64}
+                  onChange={(e) => setMetaEmbedB64(e.target.checked)}
+                />
+                <span>EMBED BASE64 (AI)</span>
+              </label>
+            </div>
+
+            <div className="recovery-actions">
+              <button
+                type="button"
+                className="btn btn-red btn-sm"
+                disabled={metaLoading}
+                onClick={() => handleExtractMetadata(false)}
+              >
+                <FileText size={14} />
+                {metaLoading ? "EXTRACTING..." : "EXTRACT FULL DETAILS"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-dark btn-sm"
+                disabled={metaLoading}
+                onClick={() => handleExtractMetadata(true)}
+              >
+                <Download size={14} /> SAVE ALL + THUMBNAILS
+              </button>
+            </div>
+
+            {metaError && <div className="alert-banner">{metaError}</div>}
+
+            {metaResult && (
+              <div className="form-stack">
+                <div className="recovery-actions">
+                  <button
+                    type="button"
+                    className="btn btn-lime btn-sm"
+                    onClick={() => handleCopy(metaResult.markdown, "AI Markdown")}
+                  >
+                    <Copy size={13} /> COPY AI MARKDOWN
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-dark btn-sm"
+                    onClick={() =>
+                      handleCopy(JSON.stringify(metaResult.metadata, null, 2), "JSON")
+                    }
+                  >
+                    <Copy size={13} /> COPY JSON
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-dark btn-sm"
+                    onClick={() =>
+                      downloadTextFile(
+                        `${slugifyName(media.title)}.metadata.md`,
+                        metaResult.markdown,
+                        "text/markdown"
+                      )
+                    }
+                  >
+                    <Download size={13} /> .MD
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-dark btn-sm"
+                    onClick={() =>
+                      downloadTextFile(
+                        `${slugifyName(media.title)}.metadata.json`,
+                        JSON.stringify(metaResult.metadata, null, 2),
+                        "application/json"
+                      )
+                    }
+                  >
+                    <Download size={13} /> .JSON
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-dark btn-sm"
+                    onClick={() =>
+                      downloadTextFile(
+                        `${slugifyName(media.title)}.metadata.csv`,
+                        metaResult.csv,
+                        "text/csv"
+                      )
+                    }
+                  >
+                    <Download size={13} /> .CSV
+                  </button>
+                </div>
+
+                {metaResult.metadata.kind === "playlist" && metaResult.metadata.summary && (
+                  <div className="diagnosis-box" style={{ background: "#141418", borderColor: "#b8ff00" }}>
+                    <h4>PLAYLIST LENGTH CALCULATOR</h4>
+                    <p>
+                      Total: <strong>{metaResult.metadata.summary.total_duration_text}</strong> (
+                      {metaResult.metadata.summary.total_duration_hms}) · Avg:{" "}
+                      <strong>{metaResult.metadata.summary.average_duration_text}</strong> · Videos:{" "}
+                      {metaResult.metadata.summary.available_videos}/
+                      {metaResult.metadata.summary.total_videos}
+                    </p>
+                    <div className="meta-stats" style={{ marginBottom: 0 }}>
+                      {Object.entries(metaResult.metadata.summary.duration_at_speed || {}).map(
+                        ([spd, info]) => (
+                          <span key={spd} className="badge-tag badge-dark">
+                            {spd}: {info.hms}
+                          </span>
+                        )
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {metaResult.metadata.kind === "playlist" &&
+                  (metaResult.metadata.videos || []).length > 0 && (
+                    <div className="stream-table">
+                      {metaResult.metadata.videos.slice(0, 25).map((v) => (
+                        <div key={v.index} className="stream-row" style={{ alignItems: "flex-start" }}>
+                          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                            {(v.thumbnail_data_uri || v.thumbnail_url) && (
+                              <img
+                                src={v.thumbnail_data_uri || v.thumbnail_url}
+                                alt={v.title}
+                                style={{ width: 64, height: 36, objectFit: "cover", border: "1px solid #fff" }}
+                              />
+                            )}
+                            <span>
+                              <strong>#{v.index} {v.title}</strong>
+                              <br />
+                              <small>{v.channel}</small>
+                            </span>
+                          </div>
+                          <span>{v.duration_hms || "N/A"}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                <div className="log-box">{metaResult.markdown}</div>
+              </div>
+            )}
           </div>
         )}
 

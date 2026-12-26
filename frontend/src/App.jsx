@@ -241,6 +241,7 @@ export default function App() {
             form={form}
             onBack={() => setView("extract")}
             onLaunch={launchDownload}
+            onNotify={pushToast}
           />
         )}
 
