@@ -7,6 +7,8 @@ from typing import Any
 
 from yt_downloader.backends import YtDlpBackend
 from yt_downloader.config import ConfigStore
+from yt_downloader.metadata import export_metadata
+from yt_downloader.metadata import extract_metadata as _extract_metadata
 from yt_downloader.models import (
     Job,
     OutputSpec,
@@ -24,6 +26,44 @@ def inspect(url: str, *, config_path: str | None = None) -> dict[str, Any]:
     store = ConfigStore(config_path)
     tc = detect_toolchain()
     return inspect_media(url, store.data, tc)
+
+
+def extract_metadata(
+    url: str,
+    *,
+    deep: bool = True,
+    include_thumbnails: bool = False,
+    embed_thumbnails_base64: bool = False,
+    output_dir: str | Path | None = None,
+    export_formats: tuple[str, ...] = (),
+    name: str | None = None,
+    playlist_items: str | None = None,
+    config_path: str | None = None,
+) -> dict[str, Any]:
+    """
+    Extract complete metadata (title, description, chapters, tags, playlist length stats,
+    and optional thumbnails) for analysers, length calculators, or AI workflows.
+    """
+    store = ConfigStore(config_path)
+    tc = detect_toolchain()
+    doc = _extract_metadata(
+        url,
+        store.data,
+        tc,
+        deep=deep,
+        include_thumbnails=include_thumbnails,
+        embed_thumbnails_base64=embed_thumbnails_base64,
+        output_dir=output_dir,
+        playlist_items=playlist_items,
+    )
+    if export_formats and output_dir is not None:
+        doc["exported_files"] = export_metadata(
+            doc,
+            output_dir,
+            formats=export_formats,
+            name=name,
+        )
+    return doc
 
 
 def run_job(

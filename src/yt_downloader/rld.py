@@ -12,6 +12,13 @@ from yt_downloader.backends import YtDlpBackend
 from yt_downloader.cache import CacheStore
 from yt_downloader.config import ConfigStore, validate_url
 from yt_downloader.doctor import run_doctor
+from yt_downloader.metadata import (
+    export_metadata,
+    plan_metadata_command,
+    render_metadata_csv,
+    render_metadata_markdown,
+    render_metadata_text,
+)
 from yt_downloader.models import (
     SCHEMA_VERSION,
     ExitCode,
@@ -82,6 +89,41 @@ def build_parser() -> argparse.ArgumentParser:
     # rld info
     p_info = sub.add_parser("info", parents=[common], help="Inspect stream metadata & sizes")
     p_info.add_argument("url", help="Target media URL")
+
+    # rld metadata (alias: meta)
+    p_meta = sub.add_parser(
+        "metadata",
+        aliases=["meta"],
+        parents=[common],
+        help="Extract full video/playlist metadata & thumbnails for analysers or AI",
+    )
+    p_meta.add_argument("url", help="Target video or playlist URL")
+    p_meta.add_argument(
+        "-f",
+        "--format",
+        dest="meta_format",
+        choices=["json", "markdown", "md", "csv", "text", "all"],
+        default="json",
+        help="Output format (default: json)",
+    )
+    p_meta.add_argument("-o", "--output", dest="output_dir", help="Save reports/thumbnails to dir")
+    p_meta.add_argument("--name", help="Custom output filename stem")
+    p_meta.add_argument(
+        "--fast",
+        action="store_true",
+        help="Use --flat-playlist for quick listing (omits per-video descriptions)",
+    )
+    p_meta.add_argument("--items", help="Playlist item selection (e.g., 1-10 or 1,3,5)")
+    p_meta.add_argument(
+        "--thumbnails",
+        action="store_true",
+        help="Download and attach thumbnails for video or playlist entries",
+    )
+    p_meta.add_argument(
+        "--embed-thumbnails",
+        action="store_true",
+        help="Embed base64 data URIs for thumbnails in JSON output",
+    )
 
     # rld doctor
     p_doc = sub.add_parser("doctor", parents=[common], help="Check toolchain & environment")
@@ -259,6 +301,74 @@ def main(argv: list[str] | None = None) -> int:
                     sys.stdout.write(
                         f"  {preset['format_code']}\t{preset['title']}\t{preset['size_text']}\n"
                     )
+            return int(ExitCode.SUCCESS)
+
+        if args.command in {"metadata", "meta"}:
+            if not validate_url(args.url):
+                raise ValidationError(f"Invalid URL: {args.url}")
+            deep = not args.fast
+            if args.dry_run:
+                planned = plan_metadata_command(
+                    args.url,
+                    store.data,
+                    backend.toolchain,
+                    deep=deep,
+                    playlist_items=args.items,
+                )
+                if args.json:
+                    _emit_json({"ok": True, "dry_run": True, "planned_commands": [planned]})
+                else:
+                    sys.stdout.write(" ".join(planned) + "\n")
+                return int(ExitCode.SUCCESS)
+
+            target_out: str | None = (
+                str(store.data.get("default_download_path", "."))
+                if (args.thumbnails and not args.output_dir)
+                else args.output_dir
+            )
+
+            try:
+                doc = backend.extract_metadata(
+                    args.url,
+                    store.data,
+                    deep=deep,
+                    include_thumbnails=bool(args.thumbnails),
+                    embed_thumbnails_base64=bool(args.embed_thumbnails),
+                    output_dir=target_out,
+                    playlist_items=args.items,
+                )
+            except RuntimeError as exc:
+                raw_err = json.loads(str(exc))
+                code = map_issues_to_exit_code(raw_err.get("issues", []))
+                if args.json:
+                    _emit_json({"ok": False, "error": raw_err})
+                else:
+                    sys.stderr.write(f"Metadata extraction failed: {raw_err.get('message')}\n")
+                return int(code)
+
+            written: list[str] = []
+            if args.output_dir:
+                written = export_metadata(
+                    doc,
+                    args.output_dir,
+                    formats=(args.meta_format,),
+                    name=args.name,
+                )
+                doc["exported_files"] = written
+
+            if args.json or args.meta_format == "json":
+                _emit_json({"ok": True, "metadata": doc})
+            elif args.meta_format in {"markdown", "md"}:
+                sys.stdout.write(render_metadata_markdown(doc))
+            elif args.meta_format == "csv":
+                sys.stdout.write(render_metadata_csv(doc))
+            elif args.meta_format == "text":
+                sys.stdout.write(render_metadata_text(doc))
+            else:
+                for path_str in written:
+                    sys.stdout.write(path_str + "\n")
+                if not written:
+                    _emit_json({"ok": True, "metadata": doc})
             return int(ExitCode.SUCCESS)
 
         orchestrator = Orchestrator(

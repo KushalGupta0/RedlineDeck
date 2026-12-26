@@ -19,6 +19,7 @@ from yt_downloader.config import (
     validate_url,
 )
 from yt_downloader.diagnostics import ISSUE_DETAILS, apply_recovery_strategy
+from yt_downloader.metadata import export_metadata, extract_metadata
 from yt_downloader.runner import build_common_args, build_download_args, execute_ytdlp
 from yt_downloader.toolchain import ToolchainInfo, detect_toolchain, is_windows_chromium_browser
 
@@ -236,6 +237,7 @@ class YouTubeDownloaderCLI:
             "🧠 Advanced Options",
             "🔁 Resume Incomplete Downloads",
             "🌐 Launch Local Neobrutalism Web UI",
+            "📝 Extract Video / Playlist Metadata Report (AI & Analyser)",
         ]
         for idx, label in enumerate(items, start=1):
             print(f"{idx:2d}. {label}")
@@ -541,6 +543,39 @@ class YouTubeDownloaderCLI:
         )
         self.run_ytdlp(args, "Resume completed!")
 
+    def extract_metadata_report(self) -> None:
+        self.print_header("📝 Extract Metadata Report (AI & Analyser)")
+        url = self.get_clean_input("Enter video or playlist URL")
+        if not validate_url(url):
+            self.print_error("Invalid URL!")
+            return
+        deep = self.get_input("Include full descriptions/tags/chapters? (y/n, default: y)") != "n"
+        want_thumbs = self.get_input("Download & attach thumbnails? (y/n, default: n)") == "y"
+        items = self.get_clean_input("Playlist items subset (optional, e.g., 1-10)") or None
+        out = self._prompt_output_dir()
+        if not out:
+            return
+        self.print_info("Extracting metadata...")
+        try:
+            doc = extract_metadata(
+                url,
+                self.config,
+                self.toolchain,
+                deep=deep,
+                include_thumbnails=want_thumbs,
+                output_dir=out,
+                playlist_items=items,
+                auth_override=self._active_auth_override(),
+            )
+            written = export_metadata(doc, out, formats=("all",))
+            self.print_success(f"Exported {len(written)} report file(s):")
+            for path_str in written:
+                print(f"  - {path_str}")
+            if want_thumbs:
+                self.print_info(f"Thumbnails downloaded: {doc.get('thumbnails_downloaded', 0)}")
+        except Exception as exc:
+            self.print_error(f"Metadata extraction failed: {exc}")
+
     def run(self) -> None:
         actions = {
             "1": lambda: self.download_playlist(custom=False),
@@ -553,11 +588,12 @@ class YouTubeDownloaderCLI:
             "8": self.download_section,
             "9": self.advanced_options,
             "10": self.resume_downloads,
+            "12": self.extract_metadata_report,
         }
         while True:
             try:
                 self.show_main_menu()
-                choice = self.get_input("Select option (0-11)")
+                choice = self.get_input("Select option (0-12)")
                 if choice == "0":
                     self.print_success("Goodbye!")
                     break

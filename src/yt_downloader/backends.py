@@ -7,8 +7,10 @@ import sys
 import threading
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
+from yt_downloader.metadata import extract_metadata as _extract_metadata
 from yt_downloader.runner import ExecutionResult, execute_ytdlp, inspect_media
 from yt_downloader.toolchain import ToolchainInfo, detect_toolchain
 
@@ -73,6 +75,28 @@ class YtDlpBackend(DownloaderBackend):
 
     def inspect(self, url: str, config: dict[str, Any]) -> dict[str, Any]:
         return inspect_media(url, config, self.toolchain)
+
+    def extract_metadata(
+        self,
+        url: str,
+        config: dict[str, Any],
+        *,
+        deep: bool = True,
+        include_thumbnails: bool = False,
+        embed_thumbnails_base64: bool = False,
+        output_dir: str | Path | None = None,
+        playlist_items: str | None = None,
+    ) -> dict[str, Any]:
+        return _extract_metadata(
+            url,
+            config,
+            self.toolchain,
+            deep=deep,
+            include_thumbnails=include_thumbnails,
+            embed_thumbnails_base64=embed_thumbnails_base64,
+            output_dir=output_dir,
+            playlist_items=playlist_items,
+        )
 
     def download(
         self,
