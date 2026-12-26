@@ -52,6 +52,15 @@ rld batch urls.txt --profile podcast --jobs 4
 # Dry-run any pipeline or YAML job without downloading
 rld run remix.yaml --dry-run --json
 
+# Extract full metadata & playlist length report for AI / analysers
+rld metadata "https://www.youtube.com/playlist?list=PL..." -f all -o ./out --thumbnails
+
+# Fast playlist summary as Markdown (with playback speed watch times)
+rld meta "https://www.youtube.com/playlist?list=PL..." --fast -f markdown
+
+# Embed base64 thumbnails inside a standalone JSON report
+rld metadata "https://www.youtube.com/playlist?list=PL..." --items 1-10 --embed-thumbnails --json
+
 # Launch the interactive menu (default with no args) or Web UI
 rld
 uv run yt-web
@@ -93,9 +102,15 @@ rld run remix.yaml
 ## Python API
 
 ```python
-from yt_downloader import download_audio, inspect, run_job_file
+from yt_downloader import download_audio, extract_metadata, inspect, run_job_file
 
 info = inspect("https://youtu.be/APVCgkqWcQ4")
+meta = extract_metadata(
+    "https://www.youtube.com/playlist?list=PL...",
+    include_thumbnails=True,
+    export_formats=("json", "markdown", "csv"),
+    output_dir="./out",
+)
 res = download_audio("https://youtu.be/APVCgkqWcQ4", audio_format="wav", start="0:10", end="0:40")
 mix = run_job_file("remix.yaml")
 ```

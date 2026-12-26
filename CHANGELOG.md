@@ -3,6 +3,20 @@
 All notable changes to **RedlineDeck (`yt-downloader`)** are documented in this file.
 Any change to CLI flags, exit codes, JSON schemas, or YAML job file keys requires a changelog entry.
 
+## [2.1.0] - 2026-12-26
+
+### Added
+- **Video & Playlist Metadata Extractor (`metadata.py`)**:
+  - Extracts title, description, channel details, upload dates, view/like/comment counts, categories, tags, chapters, captions availability, and highest-resolution thumbnails (with YouTube `hqdefault.jpg` fallback).
+  - Computes **playlist length calculator stats**: total/available/unavailable videos, total & average length, shortest/longest entries, total views/likes, and playback speed durations (`1.25x`, `1.5x`, `1.75x`, `2.0x`).
+  - Supports **thumbnail attachment**: local downloads under `<output_dir>/thumbnails/` and optional base64 `thumbnail_data_uri` embedding for AI workflows.
+  - Export renderers: **JSON**, **AI-ready Markdown**, **CSV**, and **plain text**.
+- **CLI, Python API, Web API & UI Integrations**:
+  - `rld metadata URL` (alias `meta`) with `-f {json,markdown,md,csv,text,all}`, `-o DIR`, `--name`, `--fast`, `--items`, `--thumbnails`, `--embed-thumbnails`, `--dry-run`, `--json`.
+  - Public Python API function `yt_downloader.extract_metadata(...)` and `YtDlpBackend.extract_metadata(...)`.
+  - Interactive CLI Option `12` (`Extract Video / Playlist Metadata Report`).
+  - FastAPI `POST /api/metadata` endpoint and **`AI / DETAILS`** tab in the React `InspectorView` with copy/download buttons and playlist length calculator preview.
+
 ## [2.0.0] - 2026-12-13
 
 ### Added
