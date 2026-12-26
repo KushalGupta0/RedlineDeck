@@ -3,6 +3,18 @@
 All notable changes to **RedlineDeck (`yt-downloader`)** are documented in this file.
 Any change to CLI flags, exit codes, JSON schemas, or YAML job file keys requires a changelog entry.
 
+## [Unreleased]
+
+### Added
+- **Full-Stack Telemetry & Error Logger**:
+  - FastAPI latency/error middleware adding `X-Request-ID` & `X-Response-Time-Ms` headers, structured JSON `500` error responses, slow-request warnings (`>= 1000ms`), and `GET /api/logs`.
+  - Frontend logger (`frontend/src/logger.js`) capturing runtime errors, unhandled rejections, `console.error`/`warn`, `PerformanceObserver` timings (navigation, FCP, LCP, CLS, long tasks, slow interactions/resources), event loop lag, API total/server/overhead latency, and SSE lifecycle events.
+  - React `ErrorBoundary`, `<Profiler>` render tracking, and **`LOGS`** tab (`LogsView`) with filters, KPI cards, backend log inspection, and JSON export.
+  - Vite dev proxy latency/error logger returning structured `503` (`BACKEND_OFFLINE`) on `ECONNREFUSED` and `/__telemetry` terminal mirror.
+
+### Changed
+- Updated frontend HTML `<title>` to `RedlineDeck`.
+
 ## [2.1.0] - 2026-12-26
 
 ### Added
