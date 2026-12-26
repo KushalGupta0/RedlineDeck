@@ -2,15 +2,21 @@
 
 import asyncio
 import json
+import logging
 import threading
+import time
+import traceback
+import uuid
 import webbrowser
+from collections import deque
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Any
 
 import uvicorn
-from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -36,6 +42,19 @@ from yt_downloader.web.job_manager import JobManager
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 DIST_DIR = Path(__file__).resolve().parent / "dist"
+SLOW_REQUEST_THRESHOLD_MS = 1000.0
+logger = logging.getLogger("yt_downloader.web")
+
+
+def _configure_web_logging() -> None:
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(
+            logging.Formatter("[%(asctime)s] %(levelname)s %(name)s: %(message)s", "%H:%M:%S")
+        )
+        logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
 
 
 class InspectRequest(BaseModel):
@@ -117,9 +136,117 @@ def create_app(
         jobs.shutdown()
 
     app = FastAPI(title="YT-BRUTAL // yt-downloader", version="0.1.0", lifespan=lifespan)
+    _configure_web_logging()
+    request_logs: deque[dict[str, Any]] = deque(maxlen=300)
     app.state.store = store
     app.state.toolchain = toolchain
     app.state.jobs = jobs
+    app.state.request_logs = request_logs
+
+    def _record_log(entry: dict[str, Any]) -> None:
+        request_logs.append(entry)
+
+    @app.middleware("http")
+    async def telemetry_middleware(request: Request, call_next):
+        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+        start = time.perf_counter()
+        path = request.url.path
+        method = request.method
+        is_sse = path.endswith("/events")
+        is_telemetry_poll = path == "/api/logs"
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            duration_ms = round((time.perf_counter() - start) * 1000.0, 2)
+            tb = traceback.format_exc()
+            entry = {
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "level": "error",
+                "request_id": request_id,
+                "method": method,
+                "path": path,
+                "status": 500,
+                "duration_ms": duration_ms,
+                "error": f"{type(exc).__name__}: {exc}",
+                "traceback": tb[-2000:],
+            }
+            _record_log(entry)
+            logger.error(
+                "[%s] %s %s -> 500 (%.2fms) %s",
+                request_id,
+                method,
+                path,
+                duration_ms,
+                entry["error"],
+            )
+            return JSONResponse(
+                status_code=500,
+                content={
+                    "detail": {
+                        "code": "INTERNAL_ERROR",
+                        "message": f"{type(exc).__name__}: {exc}",
+                        "request_id": request_id,
+                    }
+                },
+                headers={
+                    "X-Request-ID": request_id,
+                    "X-Response-Time-Ms": f"{duration_ms:.2f}",
+                },
+            )
+
+        duration_ms = round((time.perf_counter() - start) * 1000.0, 2)
+        response.headers["X-Request-ID"] = request_id
+        response.headers["X-Response-Time-Ms"] = f"{duration_ms:.2f}"
+
+        status = response.status_code
+        level = "info"
+        if status >= 500:
+            level = "error"
+        elif status >= 400 or (not is_sse and duration_ms >= SLOW_REQUEST_THRESHOLD_MS):
+            level = "warn"
+
+        if not is_telemetry_poll and (path.startswith("/api/") or status >= 400):
+            entry = {
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "level": level,
+                "request_id": request_id,
+                "method": method,
+                "path": path,
+                "status": status,
+                "duration_ms": duration_ms,
+                "slow": (not is_sse and duration_ms >= SLOW_REQUEST_THRESHOLD_MS),
+            }
+            _record_log(entry)
+            log_fn = (
+                logger.error
+                if level == "error"
+                else logger.warning
+                if level == "warn"
+                else logger.info
+            )
+            slow_tag = " [SLOW]" if entry["slow"] else ""
+            log_fn(
+                "[%s] %s %s -> %d (%.2fms)%s",
+                request_id,
+                method,
+                path,
+                status,
+                duration_ms,
+                slow_tag,
+            )
+
+        return response
+
+    @app.get("/api/logs")
+    async def get_logs(limit: int = 200) -> dict[str, Any]:
+        capped = max(1, min(limit, 300))
+        items = list(request_logs)[-capped:]
+        items.reverse()
+        return {
+            "logs": items,
+            "count": len(items),
+            "slow_threshold_ms": SLOW_REQUEST_THRESHOLD_MS,
+        }
 
     ui_dir = DIST_DIR if (DIST_DIR / "index.html").exists() else STATIC_DIR
     assets_dir = ui_dir / "assets"
