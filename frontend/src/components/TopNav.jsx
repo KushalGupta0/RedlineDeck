@@ -1,4 +1,24 @@
-import { Activity, Compass, Layers, Play, ShieldAlert } from "lucide-react";
+import { useSyncExternalStore } from "react";
+import { Activity, Compass, Layers, Play, ShieldAlert, Terminal } from "lucide-react";
+import { getLogsSnapshot, subscribeLogs } from "../logger";
+
+function LogsNavPill() {
+  const errorCount = useSyncExternalStore(
+    subscribeLogs,
+    () => getLogsSnapshot().errorCount,
+    () => 0
+  );
+  const totalCount = useSyncExternalStore(
+    subscribeLogs,
+    () => getLogsSnapshot().totalCount,
+    () => 0
+  );
+  return (
+    <span className={`count-pill ${errorCount > 0 ? "pill-err" : ""}`}>
+      {errorCount > 0 ? `${errorCount} ERR` : totalCount}
+    </span>
+  );
+}
 
 export default function TopNav({
   activeView,
@@ -64,6 +84,16 @@ export default function TopNav({
           <ShieldAlert size={15} />
           AUTH &amp; SYSTEM
           {dpapiRisk && <span className="warn-dot" title="Windows Chrome DPAPI warning" />}
+        </button>
+
+        <button
+          type="button"
+          className={`nav-tab ${activeView === "logs" ? "active" : ""}`}
+          onClick={() => onNavigate("logs")}
+        >
+          <Terminal size={15} />
+          LOGS
+          <LogsNavPill />
         </button>
       </nav>
     </header>
