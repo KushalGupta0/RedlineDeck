@@ -31,7 +31,7 @@ def test_web_ui_serves_html_and_health(tmp_path: Path):
     with _make_test_client(tmp_path) as client:
         root = client.get("/")
         assert root.status_code == 200
-        assert "YT-BRUTAL" in root.text
+        assert "RedlineDeck" in root.text
         assert "/assets/" in root.text
 
         health = client.get("/api/health")
@@ -116,3 +116,20 @@ def test_job_lifecycle_failure_diagnosis_and_retry(tmp_path: Path):
 
         assert job2["status"] == "completed"
         assert job2["percent"] == 100.0
+
+
+def test_telemetry_headers_and_logs_endpoint(tmp_path: Path):
+    with _make_test_client(tmp_path) as client:
+        res = client.get("/api/health", headers={"X-Request-ID": "test-req-123"})
+        assert res.status_code == 200
+        assert res.headers.get("X-Request-ID") == "test-req-123"
+        assert float(res.headers["X-Response-Time-Ms"]) >= 0.0
+
+        logs_res = client.get("/api/logs")
+        assert logs_res.status_code == 200
+        payload = logs_res.json()
+        assert payload["count"] >= 1
+        assert any(
+            item["request_id"] == "test-req-123" and item["path"] == "/api/health"
+            for item in payload["logs"]
+        )
